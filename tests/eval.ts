@@ -13,6 +13,10 @@ const tests: [string, (b: Ball[]) => string[]][] = [
   ['How many sixes have been hit?', (b) => [String(b.filter((x) => x.runs === 6).length)]],
   ['How many fours so far?', (b) => [String(b.filter((x) => x.runs === 4).length)]],
   ['How many runs came in over 1?', (b) => [String(sum(b.filter((x) => x.innings === b.at(-1)!.innings && x.over === 1), (x) => x.runs + x.extras))]],
+  ['Runs in last 3 overs?', (b) => {
+    const i = b.filter((x) => x.innings === b.at(-1)!.innings), done = Math.floor(i.filter((x) => x.extraType !== 'wide' && x.extraType !== 'noball').length / 6);
+    return [String(sum(done >= 3 ? i.filter((x) => x.over > done - 3 && x.over <= done) : i, (x) => x.runs + x.extras))];
+  }],
   ['How many dot balls have there been?', (b) => [String(b.filter((x) => x.runs + x.extras === 0).length)]],
 ];
 for (const [q, truth] of tests) {

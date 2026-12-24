@@ -37,6 +37,10 @@ export function matchFacts(question: string, m: MatchState, facts: Fact[]): Fact
 
   const overNo = q.match(/\bover (?:number )?(\d+)|(\d+)(?:st|nd|rd|th) over/);
   if (overNo) return get(`${inn}_over${overNo[1] ?? overNo[2]}`);
+  if (says(/\bsquads?\b|playing (11|xi|eleven)|line.?up|who.*\bteam\b.*\bplayers?\b/)) return get(...(team ? [team.code] : playing).map((c) => `squad_${c}`));
+  // "Last 3 overs" means finished overs. If fewer have been bowled, the innings so far is the honest answer.
+  const lastN = q.match(/\b(?:last|past|previous) (two|three|four|five|\d+) overs/);
+  if (lastN) { const n = { two: 2, three: 3, four: 4, five: 5 }[lastN[1]] ?? Number(lastN[1]), f = get(`last_${n}_overs`); return n === 1 ? get('last_over') : f.length ? f : n <= 5 ? get(`inn${m.innings}_total`) : []; }
   const rules: [RegExp, string][] = [
     [/most (sixes|6s)|(sixes|6s).*\bmost\b/, 'most_sixes'], [/most (fours|4s)|(fours|4s).*\bmost\b/, 'most_fours'],
     [/econom/, 'best_economy'], [/\bducks?\b/, 'ducks'],

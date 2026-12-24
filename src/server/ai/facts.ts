@@ -52,6 +52,11 @@ export function buildFacts(m: MatchState, balls: Ball[], results: { text: string
     const o = inn.overs[finished - 1];
     add('last_over', `The last completed over, over ${finished}, was bowled by ${inn.bowlers[(finished - 1) % inn.bowlers.length].name} and gave ${s(o.runs, 'run')} and ${s(o.wickets, 'wicket')}.`);
   }
+  for (let n = 2; n <= Math.min(5, finished); n++) {
+    const some = inn.overs.slice(finished - n, finished), sum = (k: 'runs' | 'wickets') => some.reduce((a, o) => a + o[k], 0);
+    add(`last_${n}_overs`, `In their last ${n} completed overs (${finished - n + 1} to ${finished}), ${name(inn.team)} made ${s(sum('runs'), 'run')} and lost ${s(sum('wickets'), 'wicket')}.`);
+  }
+  for (const code of [m.inns[0].team, m.inns[0].bowlingTeam]) add(`squad_${code}`, `The ${name(code)} squad: ${TEAMS[code].squad.join(', ')}.`);
   const stands = m.inns.flatMap((i) => [...i.fall.map((f, x) => ({ team: i.team, wicket: f.wicket, runs: f.runs - (i.fall[x - 1]?.runs ?? 0) })), ...(i.wickets < 10 ? [{ team: i.team, wicket: i.wickets + 1, runs: i.partnership.runs }] : [])]);
   const stand = stands.sort((a, b) => b.runs - a.runs)[0];
   if (stand?.runs) add('best_stand', `The biggest partnership of the match is ${s(stand.runs, 'run')}, by ${name(stand.team)} for wicket ${stand.wicket}.`);
