@@ -3,20 +3,23 @@ import type { MatchState } from '../shared/types.ts';
 import { currentInnings } from './rules.ts';
 
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
-const PAR_PER_OVER = 9.6;
+const chance = (z: number) => 100 / (1 + Math.exp(-z));
 
-/** Percentage chance that the team batting now wins. An estimate, and always labelled as one. */
+/**
+ * Percentage chance that the team batting now wins. An estimate, and always labelled as one.
+ * The weights were fitted to 5,000 simulated matches (logistic regression); tests/unit/maths.test.ts
+ * checks them on other matches: when this says 70%, that team should win about 70% of the time.
+ */
 export function winChance(s: MatchState): number {
   const inn = currentInnings(s);
   if (s.result) return s.result.winner === inn.team ? 100 : s.result.winner === null ? 50 : 0;
   const left = s.maxOvers * 6 - inn.legal;
-  if (s.target !== null) {
-    const need = s.target - inn.runs;
-    const x = (need / Math.max(1, left)) * 6 - PAR_PER_OVER;
-    return Math.round(clamp(100 / (1 + Math.exp(x * 0.5 + (inn.wickets - 4.5) * 0.36)), 1, 99));
-  }
-  const projected = inn.runs + (left / 6) * PAR_PER_OVER * (1 - inn.wickets * 0.045);
-  return Math.round(clamp(100 / (1 + Math.exp(-(projected - PAR_PER_OVER * s.maxOvers) / 16)), 5, 95));
+  const root = Math.sqrt(Math.max(1, left));
+  const p = s.target !== null
+    ? chance(1.341 - 0.618 * ((s.target - inn.runs) / root) + 0.682 * root - 0.124 * inn.wickets * (root / 6))
+    // The weights are for 10 overs, so other lengths are scaled to match.
+    : chance(-5.227 + (0.694 * inn.runs / 10 + 0.538 * (left / 6)) * (10 / s.maxOvers) - 0.162 * inn.wickets * (left / (s.maxOvers * 6)));
+  return Math.round(clamp(p, 1, 99));
 }
 
 /** How tense the match is, dressed up as a heartbeat. Not anyone's real heart rate. */

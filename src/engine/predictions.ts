@@ -16,10 +16,9 @@ export function nextOver(s: MatchState): OverRef {
 /** Works out which run of the match a request means, or null if that over has started. */
 export function openOver(s: MatchState, innings: 1 | 2, over: number): OverRef | null {
   if (over < 1 || over > s.maxOvers) return null;
-  if (s.result) return { cycle: s.cycle + 1, innings, over };
   const inn = currentInnings(s);
-  if (innings > s.innings) return { cycle: s.cycle, innings, over };
-  if (innings === s.innings) return !inn.closed && over > inn.overs.length ? { cycle: s.cycle, innings, over } : null;
+  if (!s.result && innings > s.innings) return { cycle: s.cycle, innings, over };
+  if (!s.result && innings === s.innings) return !inn.closed && over > inn.overs.length ? { cycle: s.cycle, innings, over } : null;
   // The first over of the next match opens during the last over of this one.
   const next = nextOver(s);
   return next.cycle > s.cycle && over === 1 && innings === 1 ? next : null;

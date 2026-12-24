@@ -13,10 +13,12 @@ Never add a number, name, place, shot type, ball type, speed or crowd detail tha
 Say clearly when it is a wicket, a six, a four, a wide or a no-ball. Vary your openings. No emojis or hashtags.
 Reply with JSON: {"lines":[{"seq":123,"text":"..."}]}`;
 
-const describe = (b: Ball) => JSON.stringify({
-  seq: b.seq, over: b.over, ball: b.ballInOver, batter: b.batter, bowler: b.bowler, runsOffBat: b.runs, extras: b.extras, extraType: b.extraType,
+// Without the seq: it is our own bookkeeping, and a made-up "50" must not pass because this was ball 50.
+const factsOf = (b: Ball) => ({
+  over: b.over, ball: b.ballInOver, batter: b.batter, bowler: b.bowler, runsOffBat: b.runs, extras: b.extras, extraType: b.extraType,
   wicket: b.wicketType, place: b.zone, freeHit: b.freeHit, scoreAfter: `${b.score.runs}/${b.score.wickets}`, overs: b.score.overs,
 });
+const describe = (b: Ball) => JSON.stringify({ seq: b.seq, ...factsOf(b) });
 
 const waiting: Ball[] = [];
 let busy = false, lastAt = 0, timer: NodeJS.Timeout | undefined;
@@ -43,7 +45,7 @@ async function work(): Promise<void> {
     const reply = await askJson<{ lines?: { seq: number; text: string }[] }>(SYSTEM, batch.map(describe).join('\n'), 8000, 90 * batch.length + 400);
     for (const ball of batch) {
       const text = reply.lines?.find((l) => Number(l.seq) === ball.seq)?.text?.trim();
-      const problem = typeof text === 'string' ? checkCommentary(text, ball, describe(ball)) : 'missing';
+      const problem = typeof text === 'string' ? checkCommentary(text, ball, JSON.stringify(factsOf(ball))) : 'missing';
       if (problem) { count('commentary_rejected'); continue; }
       await saveCommentary(ball.matchId, ball.seq, text!, 'ai');
       await publish('event', { type: 'commentary_update', matchId: ball.matchId, ballSeq: ball.seq, commentary: text, source: 'ai' });

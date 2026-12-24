@@ -21,11 +21,13 @@ function pick<T>(items: readonly T[], weight: (t: T) => number, rng: () => numbe
 function weights(s: MatchState): Record<Outcome, number> {
   const inn = currentInnings(s);
   const left = s.maxOvers * 6 - inn.legal;
-  const w: Record<Outcome, number> = { '0': 34, '1': 35, '2': 8, '3': 0.6, '4': 10, '6': 4.6, wicket: 4.6, wide: 3, noball: 0.9, bye: 0.6, legbye: 1.3 };
+  const w: Record<Outcome, number> = { '0': 34, '1': 35, '2': 8, '3': 0.6, '4': 12, '6': 6, wicket: 5.6, wide: 3, noball: 0.9, bye: 0.6, legbye: 1.3 };
   const attack = (k: number) => { w['4'] *= k; w['6'] *= k * k; w.wicket *= k; };
   if (inn.legal < s.maxOvers * 6 * 0.3) attack(1.15);
   if (left <= 18) attack(1.3);
-  if (inn.wickets >= 6) attack(0.7);
+  // A new batter needs time to settle, and the lower order bats less well. So wickets really matter.
+  if (inn.batters[inn.striker].balls < 5) { w['4'] *= 0.5; w['6'] *= 0.35; w['0'] *= 1.35; }
+  if (inn.striker >= 6) { w['4'] *= 0.55; w['6'] *= 0.45; w.wicket *= 1.8; w['0'] *= 1.3; }
   if (s.target !== null && left > 0) {
     const need = ((s.target - inn.runs) / left) * 6;
     attack(Math.min(1.5, Math.max(0.75, need / 9.5)));

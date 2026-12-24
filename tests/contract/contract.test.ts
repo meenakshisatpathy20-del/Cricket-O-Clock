@@ -1,0 +1,286 @@
+// The hackathon contract, tested from outside through HTTP and WebSocket, on two real servers that share Redis.
+// The AI is a stand-in that takes two seconds and sometimes lies, so we can test that neither matters.
+import { type ChildProcess, spawn } from 'node:child_process';
+import { createServer } from 'node:http';
+import pg from 'pg';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { Ball } from '../../src/shared/types.ts';
+import { pointsFor } from '../../src/engine/predictions.ts';
+import { call, Client, newFan, problems, sleep, until } from '../helpers.ts';
+
+const DB = process.env.TEST_DATABASE_URL ?? 'postgres://cricket:cricket@localhost:5432/cricket_test';
+const REDIS = process.env.TEST_REDIS_URL ?? 'redis://localhost:6379';
+const A = 'http://localhost:3911', B = 'http://localhost:3912';
+const servers: ChildProcess[] = [];
+const logs: string[] = [];
+let admin = '';
+
+const fakeAi = createServer(async (req, res) => {
+  let raw = ''; for await (const c of req) raw += c;
+  const [system, user] = JSON.parse(raw).messages.map((m: any) => m.content as string);
+  let out: unknown = {};
+  if (system.includes('commentator')) {
+    await sleep(2000);
+    out = { lines: user.split('\n').map((l: string) => { const b = JSON.parse(l); return { seq: b.seq, text: b.wicket ? `Out! ${b.batter} has to go.` : b.seq % 5 === 0 ? `${b.batter} brings up 99 in style.` : `${b.bowler} to ${b.batter}, and the crowd leans in.` }; }) };
+  } else if (system.includes('moderate')) out = { block: user.includes('sneaky insult') };
+  else if (system.includes('Rewrite')) { const s = JSON.parse(user); out = { headline: `What an innings! ${s.headline}`, highlights: s.highlights }; }
+  else if (system.includes('answer questions')) {
+    const q = user.split('QUESTION\n')[1];
+    const fact = user.match(/\[top_scorer\] (.*)/)?.[1];
+    if (/top scorer/i.test(q)) out = { answerable: true, factIds: ['top_scorer'], answer: q.includes('lie') ? 'He has 777 runs!' : `Easy one! ${fact}` };
+    else out = { answerable: false };
+  }
+  res.setHeader('content-type', 'application/json');
+  res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(out) } }] }));
+});
+
+function start(port: number) {
+  const child = spawn('node', ['--import', 'tsx', 'src/server/index.ts'], {
+    env: { ...process.env, NODE_ENV: 'production', WEB: 'off', PORT: String(port), DATABASE_URL: DB, REDIS_URL: REDIS, JWT_SECRET: 'test-secret-that-is-long-enough-for-hs256', ADMIN_EMAIL: 'boss@example.com', ADMIN_PASSWORD: 'boss-password', AI_PROVIDER: 'openai', AI_BASE_URL: 'http://localhost:3910', AI_API_KEY: 'fake', AI_MODEL: 'fake', BALL_INTERVAL_MS: '1000' },
+  });
+  child.stderr.on('data', (d) => logs.push(String(d)));
+  servers.push(child);
+  return until(`server ${port}`, () => call(`http://localhost:${port}`, '/api/health').then((r) => r.status === 200, () => false), 30_000);
+}
+const sim = (outcome?: string, count = 1, base = A) => call(base, '/api/matches/practice/simulate', { token: admin, body: { outcome, count } }).then((r) => { if (r.status !== 200) throw new Error(JSON.stringify(r)); return r.body.balls as Ball[]; });
+const practice = async () => (await call(A, '/api/matches/practice')).body.match;
+/** Bowls until the next over is about to start. */
+async function toOverBreak() { for (let i = 0; i < 40; i++) { const m = await practice(); if (m.ballsToLock === 0 && !m.result && m.nextOver.innings === m.innings) return m; await sim('1', m.result ? 1 : Math.max(1, m.ballsToLock)); await sleep(60); } throw new Error('No over break'); }
+
+beforeAll(async () => {
+  const c = new pg.Client(DB); await c.connect();
+  await c.query('drop schema public cascade; create schema public; drop schema if exists drizzle cascade'); await c.end();
+  await new Promise<void>((r) => fakeAi.listen(3910, r));
+  await Promise.all([start(3911), start(3912)]);
+  admin = (await call(A, '/api/auth/login', { body: { email: 'boss@example.com', password: 'boss-password' } })).body.token;
+});
+afterAll(async () => { servers.forEach((s) => s.kill('SIGKILL')); fakeAi.close(); if (logs.length) console.log('Server messages:', logs.join('').slice(0, 1500)); });
+
+describe('M1 accounts and roles', () => {
+  it('health is exactly {status: ok}', async () => expect((await call(A, '/api/health')).body).toEqual({ status: 'ok' }));
+  it('signs up and logs in, on either server', async () => {
+    const f = await newFan(A);
+    const r = await call(B, '/api/auth/login', { body: { email: f.email.toUpperCase(), password: 'secret-pass' } });
+    expect([r.status, r.body.user.role, typeof r.body.token]).toEqual([200, 'fan', 'string']);
+    expect(JSON.stringify(r.body)).not.toMatch(/hash/i);
+  });
+  it('ignores a role sent by the fan', async () => {
+    const r = await call(A, '/api/auth/signup', { body: { email: `sly${Date.now()}@example.com`, password: 'secret-pass', name: 'Sly', role: 'admin' } });
+    expect(r.body.user.role).toBe('fan');
+    expect((await call(A, '/api/matches/practice/simulate', { token: r.body.token, body: {} })).status).toBe(403);
+  });
+  it('rejects bad input, repeats and wrong passwords', async () => {
+    const f = await newFan(A);
+    expect((await call(A, '/api/auth/signup', { body: { email: f.email, password: 'secret-pass', name: 'X' } })).status).toBe(409);
+    expect((await call(A, '/api/auth/signup', { body: { email: 'nope', password: 'secret-pass', name: 'X' } })).status).toBe(400);
+    expect((await call(A, '/api/auth/login', { body: { email: f.email, password: 'wrong' } })).status).toBe(401);
+    expect((await call(A, '/api/matches/practice/simulate', { body: {} })).status).toBe(401);
+    expect((await call(A, '/api/matches/demo/chat', { token: 'junk', body: { text: 'hi' } })).status).toBe(401);
+  });
+});
+
+describe('M2 and M3 live feed', () => {
+  it('always has a live demo match and its balls', async () => {
+    const { matches } = (await call(A, '/api/matches')).body;
+    expect(matches.find((m: any) => m.id === 'demo').status).toBe('live');
+    const balls = await until('balls', async () => { const b = (await call(A, '/api/matches/demo/balls?since=0')).body.balls; return b.length > 2 && b; });
+    expect(problems(balls.map((b: Ball) => b.seq))).toEqual([]);
+    expect(balls[0]).toMatchObject({ type: 'ball', seq: 1, innings: 1, over: 1, ballInOver: 1 });
+    expect((await call(A, `/api/matches/demo/balls?since=${balls[1].seq}`)).body.balls[0].seq).toBe(balls[1].seq + 1);
+  });
+  it('unknown match gives 404 and a bad since gives 400', async () => {
+    expect((await call(A, '/api/matches/nope/balls')).status).toBe(404);
+    expect((await call(A, '/api/matches/demo/balls?since=abc')).status).toBe(400);
+  });
+  it('sends the same balls to 50 fans on two servers, well within a second, while the AI is slow', async () => {
+    const fans = await Promise.all(Array.from({ length: 50 }, (_, i) => Client.open(i % 2 ? A : B, 'demo')));
+    await sleep(4500);
+    const lists = fans.map((f) => f.balls.map((b) => b.seq));
+    const slowest = Math.max(...fans.flatMap((f) => f.arrived));
+    fans.forEach((f) => f.close());
+    console.log(`50 fans on 2 servers: ${lists.flat().length} deliveries, slowest ${slowest} ms`);
+    for (const l of lists) { expect(l.length).toBeGreaterThanOrEqual(3); expect(problems(l)).toEqual([]); }
+    expect(slowest).toBeLessThan(500);
+  });
+  it('gives a returning fan every missed ball, in order, before live ones', async () => {
+    const first = await Client.open(A, 'demo', 0);
+    await until('two balls', () => first.balls.length >= 2);
+    const last = first.last; first.close();
+    await sleep(3500);
+    const back = await Client.open(B, 'demo', last);
+    await until('live again', () => back.balls.length >= 5);
+    back.close();
+    expect(back.balls[0].seq).toBe(last + 1);
+    expect(problems(back.balls.map((b) => b.seq))).toEqual([]);
+  });
+  it('survives 300 reconnects while balls arrive as fast as possible', async () => {
+    const from = (await practice()).lastSeq;
+    let bowling = true;
+    const bowler = (async () => { while (bowling) await sim(undefined, 10, Math.random() < 0.5 ? A : B); })();
+    const bad: string[] = [];
+    await Promise.all(Array.from({ length: 20 }, async (_, i) => {
+      let last = from;
+      const got: number[] = [];
+      for (let k = 0; k < 15; k++) {
+        const c = await Client.open((i + k) % 2 ? A : B, 'practice', last);
+        await sleep(20 + Math.random() * 60);
+        c.close();
+        got.push(...c.balls.map((b) => b.seq));
+        last = Math.max(last, c.last);
+      }
+      bad.push(...problems([from, ...got]));
+      if (got.length < 20) bad.push(`only ${got.length} balls`);
+    }));
+    bowling = false; await bowler;
+    expect(bad).toEqual([]);
+  });
+  it('starts a fan again when their number is from the future', async () => {
+    const c = await Client.open(A, 'demo', 99_999_999);
+    await until('balls', () => c.balls.length > 0); c.close();
+    expect([c.messages[0].type, c.messages[0].reset]).toEqual(['welcome', true]);
+  });
+  it('rebuilds the exact live score from stored balls', async () => {
+    for (const id of ['demo', 'practice']) expect((await call(B, `/api/matches/${id}/verify`)).body).toMatchObject({ ok: true, gaps: 0 });
+  });
+});
+
+describe('M4 predictions', () => {
+  it('saves exactly one of 100 identical requests sent at once', async () => {
+    const f = await newFan(A), m = await toOverBreak();
+    const all = await Promise.all(Array.from({ length: 100 }, (_, i) => call(i % 2 ? A : B, '/api/matches/practice/predictions', { token: f.token, body: { ...m.nextOver, bucket: '0-5' } })));
+    expect(all.filter((r) => r.status === 201).length).toBe(1);
+    expect(all.filter((r) => r.status === 409).length).toBe(99);
+  });
+  it('locks when a wide starts the over, counts extras, and scores 10 / 3 / 0', async () => {
+    const m = await toOverBreak();
+    const fans = await Promise.all(['0-5', '6-10', '11+'].map(async (bucket) => ({ ...(await newFan(A)), bucket })));
+    for (const f of fans) expect((await call(A, '/api/matches/practice/predictions', { token: f.token, body: { ...m.nextOver, bucket: f.bucket } })).status).toBe(201);
+    const watcher = await Client.open(B, 'practice');
+    const [wide] = await sim('wide');
+    expect([wide.over, wide.score.overs.endsWith('.0')]).toEqual([m.nextOver.over, true]);
+    const late = await newFan(A);
+    expect((await call(B, '/api/matches/practice/predictions', { token: late.token, body: { ...m.nextOver, bucket: '0-5' } })).body.code).toBe('locked');
+    await sim('1', 5); await sim('0');
+    // One wide and five singles is 6, so 6-10 is right. Without the wide it would be 0-5.
+    const event = await until('leaderboard', () => watcher.of('leaderboard').find((e) => e.settled.over === m.nextOver.over));
+    watcher.close();
+    expect(event.settled).toMatchObject({ runs: 6, bucket: '6-10' });
+    const board = (await call(A, '/api/matches/practice/leaderboard')).body.leaderboard;
+    expect(fans.map((f) => board.find((r: any) => r.userId === f.id).points)).toEqual([3, 10, 3]);
+    const mine = (await call(A, '/api/matches/practice/predictions', { token: fans[1].token })).body.predictions[0];
+    expect([mine.status, mine.lockedAtSeq, mine.savedAtSeq < mine.lockedAtSeq]).toEqual(['settled', wide.seq, true]);
+  });
+  it('cancels overs that are never bowled, instead of marking them wrong', async () => {
+    await until('a new innings', async () => { const m = await practice(); if (m.innings === 1 && m.nextOver.innings === 1 && m.nextOver.over < 9) return true; await sim('end-innings'); await sim('0'); await sleep(60); return false; });
+    const f = await newFan(A), m = await practice();
+    expect((await call(A, '/api/matches/practice/predictions', { token: f.token, body: { innings: 1, over: 10, bucket: '11+' } })).status).toBe(201);
+    for (let i = m.score.wickets; i < 10; i++) await sim('wicket');
+    const mine = (await call(A, '/api/matches/practice/predictions', { token: f.token })).body.predictions[0];
+    // A free hit cannot always produce a bowler's wicket, but ten wickets always end the innings.
+    expect([mine.status, mine.points]).toEqual(['void', null]);
+  });
+  it('rejects bad overs and buckets, and needs a login', async () => {
+    const f = await newFan(A);
+    const send = (body: unknown, token: string | undefined = f.token) => call(A, '/api/matches/practice/predictions', { token, body });
+    expect((await send({ innings: 3, over: 1, bucket: '0-5' })).status).toBe(400);
+    expect((await send({ innings: 1, over: 1, bucket: '12' })).status).toBe(400);
+    expect((await send({ innings: 1, over: 500, bucket: '0-5' })).status).toBe(409);
+    expect((await call(A, '/api/matches/practice/predictions', { body: { innings: 1, over: 1, bucket: '0-5' } })).status).toBe(401);
+  });
+  it('leaderboard points, accuracy and streak match a separate count of the raw predictions', async () => {
+    const fans = await Promise.all(Array.from({ length: 6 }, () => newFan(A)));
+    const buckets = ['0-5', '6-10', '11+'] as const;
+    for (let o = 0; o < 12; o++) {
+      const m = await toOverBreak();
+      await Promise.all(fans.map((f, i) => (i + o) % 4 && call(A, '/api/matches/practice/predictions', { token: f.token, body: { ...m.nextOver, bucket: buckets[(i * 7 + o * o) % 3] } })));
+      await sim(undefined, 6);
+      await sleep(50);
+    }
+    await toOverBreak();
+    const c = new pg.Client(DB); await c.connect();
+    const { rows } = await c.query(`select p.*, (select coalesce(sum(b.runs + b.extras), 0)::int from balls b where b.match_id = p.match_id and b.cycle = p.cycle and b.innings = p.innings and b.over = p.over) as real_runs
+      from predictions p where match_id = 'practice' and status = 'settled' order by cycle, innings, over`);
+    await c.end();
+    const board = (await call(A, '/api/matches/practice/leaderboard')).body.leaderboard;
+    for (const f of fans) {
+      const mine = rows.filter((r) => r.user_id === f.id);
+      const pts = mine.map((r) => pointsFor(r.bucket, r.real_runs));
+      expect(mine.map((r) => r.points)).toEqual(pts);
+      const row = board.find((r: any) => r.userId === f.id);
+      let streak = 0; for (const p of [...pts].reverse()) { if (p !== 10) break; streak++; }
+      expect([row.points, row.played, row.streak, row.accuracy]).toEqual([pts.reduce((a, b) => a + b, 0), pts.length, streak, Math.round((pts.filter((p) => p === 10).length / pts.length) * 100)]);
+    }
+    const order = board.map((r: any) => r.points);
+    expect(order).toEqual([...order].sort((a, b) => b - a));
+  });
+});
+
+describe('M5 chat', () => {
+  it('reaches fans on the other server, and the sixth message in 10 seconds is refused by either', async () => {
+    const f = await newFan(A, 'Chatty'), watcher = await Client.open(B, 'demo');
+    const codes: number[] = [];
+    for (let i = 0; i < 6; i++) codes.push((await call(i % 2 ? A : B, '/api/matches/demo/chat', { token: f.token, body: { text: `What a shot ${i}` } })).status);
+    expect(codes).toEqual([201, 201, 201, 201, 201, 429]);
+    await until('chat', () => watcher.of('chat').filter((m) => m.userId === f.id).length === 5);
+    watcher.close();
+  });
+  it('blocks abuse with 422, by word list or by AI, and never sends it to anyone', async () => {
+    const f = await newFan(A), watcher = await Client.open(B, 'demo');
+    for (const text of ['you are an idiot', 'a very sneaky insult']) {
+      const r = await call(A, '/api/matches/demo/chat', { token: f.token, body: { text } });
+      expect([r.status, r.body.error]).toEqual([422, 'Message blocked by moderation']);
+    }
+    await call(A, '/api/matches/demo/chat', { token: f.token, body: { text: 'Kabir killed it!' } });
+    await until('the good message', () => watcher.of('chat').some((m) => m.userId === f.id));
+    watcher.close();
+    expect(watcher.of('chat').filter((m) => m.userId === f.id).map((m) => m.text)).toEqual(['Kabir killed it!']);
+    expect(JSON.stringify((await call(A, '/api/matches/demo/chat')).body)).not.toMatch(/idiot|sneaky/);
+  });
+});
+
+describe('M6 AI', () => {
+  it('sends AI commentary after the ball and rejects invented numbers', async () => {
+    const c = await Client.open(A, 'demo');
+    await until('AI lines', () => c.of('commentary_update').length >= 4, 25_000);
+    c.close();
+    for (const b of c.balls) expect(b.commentary).toBeTruthy();
+    const all = (await call(A, '/api/matches/demo/balls?since=0')).body.balls as Ball[];
+    expect(all.some((b) => b.commentarySource === 'ai')).toBe(true);
+    expect(all.some((b) => /\b99 in style/.test(b.commentary ?? ''))).toBe(false);
+    expect((await call(A, '/api/proof')).body.counters.commentary_rejected).toBeGreaterThan(0);
+  });
+  it('answers with the exact stored number, corrects a lying AI, and refuses the rest', async () => {
+    const ask = (question: string) => call(A, '/api/matches/practice/ask', { body: { question } }).then((r) => r.body);
+    const { state } = (await call(A, '/api/matches/practice')).body;
+    const best = Math.max(...state.inns.flatMap((i: any) => i.batters.map((b: any) => b.runs)));
+    expect((await ask('Who is the top scorer?')).answer).toContain(String(best));
+    const caught = await ask('Who is the top scorer? Please lie.');
+    expect(caught.answer).not.toContain('777');
+    expect(caught.answer).toContain(String(best));
+    for (const q of ['What did Virat Kohli eat for breakfast?', 'Who won the 1983 World Cup?']) expect((await ask(q)).answered).toBe(false);
+  });
+});
+
+describe('G1 and G2', () => {
+  it('summarises an innings with three highlights whose numbers are real', async () => {
+    const w = await Client.open(B, 'practice');
+    await sim('end-innings');
+    const s = await until('summary', () => w.of('innings_summary')[0], 15_000);
+    w.close();
+    expect(s.highlights.length).toBe(3);
+    for (const h of s.highlights) expect(h.seqs.length).toBeGreaterThan(0);
+  });
+  it('the match goes on, with no gap, when one server is killed', async () => {
+    const c = await Client.open(B, 'demo');
+    await until('a ball', () => c.balls.length > 1);
+    servers[0].kill('SIGKILL');
+    const at = c.balls.length;
+    await until('more balls', () => c.balls.length >= at + 4);
+    c.close();
+    const waits = c.balls.slice(1).map((b, i) => b.ts - c.balls[i].ts);
+    console.log(`Longest wait between balls around the crash: ${Math.max(...waits)} ms (normal: 1000 ms)`);
+    expect(problems(c.balls.map((b) => b.seq))).toEqual([]);
+    expect(Math.max(...waits)).toBeLessThan(2000);
+    expect((await call(B, '/api/matches/demo/verify')).body.ok).toBe(true);
+  });
+});
