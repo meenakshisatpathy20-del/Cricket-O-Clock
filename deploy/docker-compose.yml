@@ -1,0 +1,44 @@
+# The live set-up on one AWS server: a front door (Caddy), two app servers, Postgres and Redis.
+# Settings come from deploy/.env, which deploy/aws.yaml writes on the server and which is never in the repo.
+name: cricket
+x-log: &log { driver: json-file, options: { max-size: 10m, max-file: '3' } }
+x-app: &app
+  image: cricket-oclock
+  restart: unless-stopped
+  logging: *log
+  environment:
+    DATABASE_URL: postgres://cricket:${DB_PASSWORD:?}@db:5432/cricket
+    REDIS_URL: redis://redis:6379
+    IP_HEADER: x-real-ip
+    ADMIN_EMAIL: admin@cricketoclock.app
+    ADMIN_PASSWORD: ${ADMIN_PASSWORD:?}
+    AI_PROVIDER: groq
+    AI_API_KEY: ${AI_API_KEY:-}
+    # Sized for Groq's free plan. On a paid plan, remove both lines.
+    AI_DAILY_LIMIT: '380'
+    AI_MIN_GAP_MS: '18000'
+  depends_on:
+    db: { condition: service_healthy }
+    redis: { condition: service_started }
+  # Time to finish what fans are doing before a restart.
+  stop_grace_period: 15s
+  healthcheck: { test: ['CMD', 'node', '-e', "fetch('http://localhost:3000/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"], interval: 5s, timeout: 4s, start_period: 60s, retries: 5 }
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    logging: *log
+    ports: ['80:80', '443:443']
+    environment: { SITE: '${SITE:?}' }
+    volumes: ['./Caddyfile:/etc/caddy/Caddyfile:ro', 'certificates:/data']
+  app1: { <<: *app, build: .. }
+  app2: *app
+  redis: { image: 'redis:7-alpine', restart: unless-stopped, logging: *log, command: ['redis-server', '--save', '', '--maxmemory', '100mb', '--maxmemory-policy', 'volatile-ttl'] }
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    logging: *log
+    environment: { POSTGRES_USER: cricket, POSTGRES_PASSWORD: '${DB_PASSWORD:?}', POSTGRES_DB: cricket }
+    volumes: ['data:/var/lib/postgresql/data']
+    healthcheck: { test: ['CMD-SHELL', 'pg_isready -U cricket'], interval: 3s, retries: 20 }
+volumes: { data: {}, certificates: {} }

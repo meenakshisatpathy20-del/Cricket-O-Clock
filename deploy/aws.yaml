@@ -1,0 +1,79 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Cricket O'Clock on one small server, with HTTPS, two app servers, Postgres and Redis. See deploy/README.md.
+Metadata:
+  AWS::CloudFormation::Interface:
+    ParameterGroups:
+      - Label: { default: Fill these in }
+        Parameters: [AdminPassword, GroqKey]
+      - Label: { default: Leave these as they are }
+        Parameters: [SiteName, Repo, Size, Image]
+Parameters:
+  AdminPassword: { Type: String, NoEcho: true, MinLength: 10, MaxLength: 60, AllowedPattern: '[A-Za-z0-9_.-]+', ConstraintDescription: 'At least 10 letters, numbers, dots, dashes or underscores', Description: 'A new password for the admin account. At least 10 letters and numbers.' }
+  GroqKey: { Type: String, NoEcho: true, Default: '', AllowedPattern: '[A-Za-z0-9_.-]*', Description: 'Your Groq API key. Without it the site works, but with no new AI wording.' }
+  SiteName: { Type: String, Default: '', AllowedPattern: '[a-z0-9.-]*', Description: 'Only if you own a domain that points here. Empty gives you a free address.' }
+  Repo: { Type: String, Default: 'https://github.com/meenakshisatpathy20-del/Cricket-O-Clock.git', AllowedPattern: 'https://github\.com/[A-Za-z0-9_./-]+' }
+  Size: { Type: String, Default: t4g.small, AllowedValues: [t4g.small, t4g.medium], Description: 't4g.small can be used on the AWS free plan.' }
+  Image: { Type: 'AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>', Default: /aws/service/canonical/ubuntu/server/24.04/stable/current/arm64/hvm/ebs-gp3/ami-id }
+Conditions:
+  FreeName: !Equals [!Ref SiteName, '']
+Resources:
+  Address: { Type: AWS::EC2::EIP, Properties: { Domain: vpc } }
+  Attach: { Type: AWS::EC2::EIPAssociation, Properties: { AllocationId: !GetAtt Address.AllocationId, InstanceId: !Ref Server } }
+  Firewall:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Web visitors only
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0, Description: Sends visitors to HTTPS }
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0, Description: HTTPS }
+  # Lets you open a terminal in the AWS website (Session Manager), so no login port is open to the internet.
+  Role:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument: { Version: '2012-10-17', Statement: [{ Effect: Allow, Principal: { Service: ec2.amazonaws.com }, Action: 'sts:AssumeRole' }] }
+      ManagedPolicyArns: [!Sub 'arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore']
+  Profile: { Type: AWS::IAM::InstanceProfile, Properties: { Roles: [!Ref Role] } }
+  Handle: { Type: AWS::CloudFormation::WaitConditionHandle }
+  # The stack counts as finished only when the site really answers.
+  Ready: { Type: AWS::CloudFormation::WaitCondition, DependsOn: Attach, Properties: { Handle: !Ref Handle, Timeout: '2400', Count: 1 } }
+  Server:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: !Ref Image
+      InstanceType: !Ref Size
+      IamInstanceProfile: !Ref Profile
+      SecurityGroupIds: [!GetAtt Firewall.GroupId]
+      # The apps can't read the server's own settings, where the passwords are.
+      MetadataOptions: { HttpTokens: required, HttpPutResponseHopLimit: 1 }
+      BlockDeviceMappings: [{ DeviceName: /dev/sda1, Ebs: { VolumeSize: 20, VolumeType: gp3, Encrypted: true } }]
+      Tags: [{ Key: Name, Value: cricket-oclock }]
+      UserData:
+        Fn::Base64: !Sub
+          - |
+            #!/bin/bash
+            set -euo pipefail
+            export HOME=/root DEBIAN_FRONTEND=noninteractive
+            exec > >(tee -a /var/log/cricket.log) 2>&1
+            tell() { curl -sS -X PUT -H 'Content-Type:' --data-binary "{\"Status\":\"$1\",\"Reason\":\"$2\",\"UniqueId\":\"site\",\"Data\":\"$2\"}" '${Handle}'; }
+            trap 'tell FAILURE "Set-up stopped at line $LINENO. The details are in /var/log/cricket.log on the server."' ERR
+            # The fixed address arrives just after start-up, and that cuts open connections. Wait for it before downloading.
+            token() { curl -fsS -X PUT -H 'X-aws-ec2-metadata-token-ttl-seconds: 300' http://169.254.169.254/latest/api/token; }
+            for try in $(seq 1 60); do [ "$(curl -fsS -H "X-aws-ec2-metadata-token: $(token)" http://169.254.169.254/latest/meta-data/public-ipv4 || true)" = '${Address}' ] && break; sleep 5; done
+            # Building the app needs more memory than the server has, so lend it some disk.
+            fallocate -l 3G /swapfile; chmod 600 /swapfile; mkswap /swapfile; swapon /swapfile; echo '/swapfile none swap sw 0 0' >> /etc/fstab
+            for try in 1 2 3 4 5; do apt-get update && apt-get install -y docker.io docker-compose-v2 docker-buildx git && break; sleep 15; done
+            git clone --depth 1 '${Repo}' /opt/cricket
+            umask 077
+            printf 'SITE=%s, %s\nADMIN_PASSWORD=%s\nAI_API_KEY=%s\nDB_PASSWORD=%s\n' '${Host}' '${Spare}' '${AdminPassword}' '${GroqKey}' "$(openssl rand -hex 24)" > /opt/cricket/deploy/.env
+            umask 022
+            ln -s /opt/cricket/deploy/update.sh /usr/local/bin/cricket-update
+            bash /opt/cricket/deploy/update.sh start
+            # Two free names, in case one can't get its certificate today. Either one is a working link.
+            for try in $(seq 1 60); do for name in '${Host}' '${Spare}'; do curl -fsS "https://$name/api/health" && break 2; done; sleep 10; done
+            curl -fsS "https://$name/api/health"
+            tell SUCCESS "https://$name"
+          - Spare: !Join ['', [!Join ['-', !Split ['.', !Ref Address]], '.nip.io']]
+            Host: !If [FreeName, !Join ['', [!Join ['-', !Split ['.', !Ref Address]], '.sslip.io']], !Ref SiteName]
+Outputs:
+  Site: { Description: 'Your live link, checked and working. It is the https address between the quotes.', Value: !GetAtt Ready.Data }
+  Terminal: { Description: 'Opens a terminal on the server. Type "sudo cricket-update" there to publish new code.', Value: !Sub 'https://${AWS::Region}.console.aws.amazon.com/systems-manager/session-manager/${Server}?region=${AWS::Region}' }

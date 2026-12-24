@@ -41,6 +41,8 @@ The match is simulated, runs all day and never ends. Countries are real, players
 
 ## Run it
 
+To put it online on AWS with one template, see [deploy/README.md](deploy/README.md).
+
 With Docker (two servers, Postgres and Redis):
 
 ```bash
@@ -132,11 +134,11 @@ Real AI, tested on Groq's free plan. Its limit is per model, so three are used:
 
 | Model | Used for | Commentary lines that passed the checks | Ask | Insults blocked, friendly messages blocked by mistake |
 |---|---|---|---|---|
-| Qwen 3.8 27B | Ask and chat | 13 of 15 | 14 of 14 | 8 of 8, 0 of 12 |
+| Qwen 3.8 27B | Ask and chat | 13 of 15 | 14 of 14 | 28 of 28, 0 of 32 |
 | GPT-OSS 120B | Commentary, summaries | 12 of 15 | 14 of 14 | 8 of 8, 0 of 12 |
 | GPT-OSS 20B | Commentary, summaries | 14 of 15 | 14 of 14 | 8 of 8, 2 of 12 |
 
-A line that doesn't pass is replaced by an earlier AI line or the built-in one. The GPT-OSS 20B chat result is from before its instructions were softened. Its 2 test summaries both passed.
+A line that doesn't pass is replaced by an earlier AI line or the built-in one. The Qwen chat numbers add a second set of 40 harder messages in English, Hindi and Hinglish, with clearer instructions. The other two saw only the first set, with the older instructions. Its 2 test summaries both passed.
 
 These are small tests. Run `npm run eval:ai` to measure your own model; `AI_PER_MINUTE=8` keeps it inside a free plan.
 
@@ -149,8 +151,8 @@ On a simulated slow phone and connection, the score appears in about 2.7 seconds
 - The chat word rules were tuned on our own phrases. Real chat will be harder; the AI check helps but isn't perfect.
 - The AI check catches wrong numbers, names, places and events. It can't judge style, so an odd sentence can still get through.
 - Play this ball and If only are for fun. They never change the real score or the leaderboard, and the result is our simulator's estimate, good to about 3 points.
-- New AI lines are written only while someone is watching, within a daily limit (`AI_DAILY_LIMIT`). On Groq's free plan that is about 50 minutes a day. After that, a ball gets an earlier AI line with its own names and place, checked again and labelled "Earlier AI line", or the built-in line if none fits. A brand new server has no earlier lines yet.
-- With a TV delay, Ask answers from the facts on your phone, without AI wording, so it can't spoil anything.
+- Fresh AI lines are written only while someone is watching, within a daily limit (`AI_DAILY_LIMIT`): about 50 minutes a day on Groq's free plan. After that every ball gets a line from a library of more than 300, written with AI before launch, or an earlier fresh one. Names, place and score are filled in from the ball and checked again. A paid plan removes the limit.
+- The chat filter (word rules, then AI) got 40 of 40 hard messages right in our last test, but no filter is perfect. Any fan can report a message: it disappears for them at once, and for everyone after three reports. An admin's report removes it at once. Three guest accounts could work together to hide a harmless message.
 - Offline chat older than 15 minutes is not sent, and the fan is told. Taking a seat needs a connection.
 - Voice questions need a browser with speech recognition. On iPhone, alerts need the app on the Home Screen.
 - After more than an hour away, a fan gets the current match in full, not every ball in between.

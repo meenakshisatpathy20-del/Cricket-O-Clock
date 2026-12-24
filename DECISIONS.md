@@ -49,6 +49,9 @@
 19. **Rate limits could be dodged.** We trusted a header that visitors can write themselves, so a script could claim a new address each time. We now read only the one header that the host sets (`IP_HEADER`).
 20. **One invisible character broke chat.** The database refuses the "null" character, so a message with one gave a server error. Hidden control characters are now taken out.
 21. **A TV delay was forgotten on reload**, and reconnecting loaded chat and results live. Both could spoil a wicket. The delay is now kept for the tab and everything newer waits its turn.
+22. **Our first line library was bad.** We asked a model for hundreds of reusable lines. Many were flat, some were wrong ("crossing the ropes for one") and one said "Silence erupts". We threw it away, wrote a better set with AI help and read it through. `library.test.ts` now checks every line against 300 simulated matches. It also found that the word "will" was taken for a player called Will.
+23. **Ask lost its AI wording with a TV delay.** The server now rebuilds the match up to the ball the fan has seen and answers from that, so nothing later can leak.
+24. **The server's address changed during set-up on AWS.** The fixed address arrives just after start-up and would have cut off a download. The start-up script now waits for it.
 
 ## Where AI helped
 
