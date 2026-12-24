@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 const ID = process.env.NEXT_PUBLIC_GA_ID;
 
-export function track(event: 'signup' | 'predict' | 'ask' | 'chat' | 'proof_test' | 'tv_sync' | 'take_seat' | 'play_ball' | 'radio', data: Record<string, string | number> = {}) {
+export function track(event: 'signup' | 'predict' | 'ask' | 'chat' | 'proof_test' | 'tv_sync' | 'take_seat' | 'play_ball' | 'invite' | 'radio', data: Record<string, string | number> = {}) {
   (window as any).gtag?.('event', event, data);
 }
 export function Analytics() {

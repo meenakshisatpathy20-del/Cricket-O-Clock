@@ -2,24 +2,35 @@
 // Chat, Ask the match and the leaderboard.
 import { useEffect, useRef, useState } from 'react';
 import { Mic, Send } from 'lucide-react';
-import type { ChatMessage, LeaderRow } from '../shared/types.ts';
+import { buildFacts } from '../server/ai/facts.ts';
+import { matchFacts, REFUSAL } from '../server/ai/match-facts.ts';
+import type { ChatMessage, LeaderRow, StandRow } from '../shared/types.ts';
 import { api, ApiError, useSession } from '../lib/api.ts';
+import type { View } from '../lib/feed.ts';
+import { plural } from '../lib/format.ts';
+import { type Item, keep, post, useOutbox } from '../lib/outbox.ts';
+import { Invite } from './Invite.tsx';
 import { track } from './Analytics.tsx';
 
-export function Chat({ matchId, messages, onLogin }: { matchId: string; messages: ChatMessage[] | null; onLogin: () => void }) {
+export function Chat({ matchId, messages, live, onLogin }: { matchId: string; messages: ChatMessage[] | null; live: boolean; onLogin: () => void }) {
   const session = useSession();
   const [text, setText] = useState(''), [error, setError] = useState(''), [sending, setSending] = useState(false), [wait, setWait] = useState(0);
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => { const l = list.current; if (l && l.scrollHeight - l.scrollTop - l.clientHeight < 160) l.scrollTop = l.scrollHeight; }, [messages]);
   useEffect(() => { if (wait <= 0) return; const t = setTimeout(() => setWait(wait - 1), 1000); return () => clearTimeout(t); }, [wait]);
+  const waiting = useOutbox().filter((i): i is Item & { kind: 'chat' } => i.kind === 'chat' && i.matchId === matchId && i.userId === session?.user.id);
   async function send(e: React.FormEvent) {
     e.preventDefault();
     if (!session) return onLogin();
     if (!text.trim() || sending || wait) return;
-    setSending(true); setError('');
-    try { await api(`/api/matches/${matchId}/chat`, { text }); setText(''); track('chat'); } catch (err) {
+    setError('');
+    const item: Item = { kind: 'chat', id: crypto.randomUUID(), matchId, userId: session.user.id, at: Date.now(), text: text.trim() };
+    const later = () => { if (keep(item)) setText(''); else setError('Too many things are waiting to send already.'); };
+    if (!live) return later();
+    setSending(true);
+    try { await post(item); setText(''); track('chat'); } catch (err) {
       const x = err as ApiError;
-      if (x.status === 429) setWait(Math.ceil(x.retryAfterMs / 1000)); else setError(x.status === 422 ? 'Not sent: our moderation blocked it. Back your team without attacking anyone, then try again.' : x.message);
+      if (x.status === 0) later(); else if (x.status === 429) setWait(Math.ceil(x.retryAfterMs / 1000)); else setError(x.status === 422 ? 'Not sent: our moderation blocked it. Back your team without attacking anyone, then try again.' : x.message);
     } finally { setSending(false); }
   }
   return (
@@ -28,6 +39,7 @@ export function Chat({ matchId, messages, onLogin }: { matchId: string; messages
         {messages === null && [1, 2, 3].map((i) => <li key={i} className="bone h-11" />)}
         {messages?.length === 0 && <li className="py-8 text-center text-muted"><span className="font-hand text-2xl text-ink">Quiet in the stands…</span><br />Be the first to shout.</li>}
         {messages?.map((m) => <li key={m.id}><b className={`text-[15px] ${m.userId === session?.user.id ? 'text-four' : ''}`}>{m.userId === session?.user.id ? 'You' : m.name}</b> <time className="text-xs text-muted" dateTime={new Date(m.ts).toISOString()}>{new Date(m.ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</time><p className="break-words">{m.text}</p></li>)}
+        {waiting.map((i) => <li key={i.id} className="text-muted"><b className="text-[15px]">You</b> <span className="text-xs">waiting to send</span><p className="break-words">{i.text}</p></li>)}
       </ol></div>
       <form className="mt-4 flex gap-2" onSubmit={send}>
         <input className="field" aria-label="Your message" placeholder={session ? 'Shout something' : 'Join in to chat'} maxLength={280} value={text} onChange={(e) => setText(e.target.value)} autoComplete="off" enterKeyHint="send" />
@@ -38,15 +50,22 @@ export function Chat({ matchId, messages, onLogin }: { matchId: string; messages
   );
 }
 
-interface Answer { answer: string; answered: boolean; evidence: string[]; source: 'ai' | 'facts' }
+interface Answer { answer: string; answered: boolean; evidence: string[]; source: 'ai' | 'facts' | 'phone' }
 const QUESTIONS = ['Who is the top scorer?', 'Who is winning?', 'Who has the most wickets?', 'What happened in the last over?', 'How many sixes?', 'Who won the 1983 World Cup?'];
 
-export function Ask({ matchId }: { matchId: string }) {
+export function Ask({ matchId, view }: { matchId: string; view: View }) {
   const [q, setQ] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState(''), [listening, setListening] = useState(false), [canListen, setCanListen] = useState(false);
   const [log, setLog] = useState<{ q: string; a: Answer }[]>([]);
   useEffect(() => setCanListen('SpeechRecognition' in window || 'webkitSpeechRecognition' in window), []);
   async function ask(question: string, aloud = false) {
     if (question.trim().length < 2 || busy) return;
+    if (view.status !== 'live' && view.state) {
+      // No internet: the same facts and rules the server uses, worked out on this phone from the balls it has.
+      const s = view.state, facts = matchFacts(question, s, buildFacts(s, view.balls.filter((b) => b.cycle === s.cycle), view.results)).map((f) => f.text);
+      setQ(''); setError('');
+      setLog((l) => [{ q: question, a: { answer: facts.join(' ') || REFUSAL, answered: facts.length > 0, evidence: facts, source: 'phone' as const } }, ...l].slice(0, 6));
+      return;
+    }
     setBusy(true); setError(''); setQ('');
     try {
       const a = await api<Answer>(`/api/matches/${matchId}/ask`, { question });
@@ -77,7 +96,7 @@ export function Ask({ matchId }: { matchId: string }) {
         {busy && <div className="card"><div className="bone mb-2 h-4 w-1/2" /><div className="bone h-6" /></div>}
         {log.map((x, i) => (
           <article key={`${log.length - i}-${x.q}`} className="card"><p className="text-sm text-muted">{x.q}</p><p className={`my-1 font-extrabold ${i ? '' : 'text-lg'}`}>{x.a.answer}</p>
-            {x.a.evidence.length > 0 && <details className="text-sm text-muted"><summary className="flex min-h-11 cursor-pointer items-center">{x.a.source === 'ai' ? 'Worded by AI, checked against these facts' : 'Straight from the scorebook'}</summary><ul className="list-disc pl-5">{x.a.evidence.map((e) => <li key={e}>{e}</li>)}</ul></details>}
+            {x.a.evidence.length > 0 && <details className="text-sm text-muted"><summary className="flex min-h-11 cursor-pointer items-center">{x.a.source === 'ai' ? 'Worded by AI, checked against these facts' : x.a.source === 'phone' ? 'Worked out on your phone, up to the last ball you have' : 'Straight from the scorebook'}</summary><ul className="list-disc pl-5">{x.a.evidence.map((e) => <li key={e}>{e}</li>)}</ul></details>}
           </article>
         ))}
       </div>
@@ -85,7 +104,21 @@ export function Ask({ matchId }: { matchId: string }) {
   );
 }
 
-export function Ranks({ board }: { board: LeaderRow[] | null }) {
+/** Stand against stand: the fans in a stand add their points together, and it starts fresh every match. */
+function StandBattle({ stands, mine }: { stands: StandRow[]; mine: string }) {
+  const most = Math.max(1, ...stands.map((s) => s.points));
+  return (
+    <section className="card mt-3" aria-labelledby="stand-title"><h2 id="stand-title">Battle of the stands</h2>
+      <p className="text-[15px] text-muted">Everyone in your stand scores together. It starts again every match.</p>
+      {stands.length === 0 ? <p className="mt-2">No stand has a fan yet. Take a seat on the Live tab and start one.</p> : <ol className="mt-3 grid gap-2.5">{stands.slice(0, 5).concat(stands.slice(5).filter((s) => s.stand === mine[0])).map((s) => (
+        <li key={s.stand}><p className="flex justify-between"><span><b>Stand {s.stand}</b>{s.stand === mine[0] ? ' (yours)' : ''} <span className="text-sm text-muted">{plural(s.fans, 'fan')}</span></span><b>{s.points}</b></p><div className="h-2.5 overflow-hidden rounded-full bg-raised"><div className="h-full rounded-full transition-[width]" style={{ width: `${(s.points / most) * 100}%`, background: s.stand === mine[0] ? 'var(--six)' : 'var(--series-1)' }} /></div></li>
+      ))}</ol>}
+      {mine && <Invite stand={mine[0]} />}
+    </section>
+  );
+}
+
+export function Ranks({ board, stands, mySeat }: { board: LeaderRow[] | null; stands: StandRow[]; mySeat: string }) {
   const me = useSession()?.user.id;
   return (
     <section className="pt-3" aria-label="Leaderboard"><h2 className="mb-2">Prediction ranks</h2>
@@ -95,6 +128,7 @@ export function Ranks({ board }: { board: LeaderRow[] | null }) {
           <tbody>{board.map((r) => <tr key={r.userId} className={r.userId === me ? 'outline-2 -outline-offset-2 outline-ink' : ''}><th scope="row"><span className="mr-2 inline-block w-6 text-muted">{r.rank}</span><span className="inline-block max-w-32 truncate align-bottom">{r.userId === me ? 'You' : r.name}</span></th><td><b>{r.points}</b></td><td>{r.streak ? `🔥 ${r.streak}` : '–'}</td><td>{r.accuracy}%</td></tr>)}</tbody>
         </table></div>
       )}
+      <StandBattle stands={stands} mine={mySeat} />
       <p className="mt-3 text-[15px] text-muted">10 for the right range, 3 for the one beside it. “Exact” is how often a fan gets the right range. Points only, never money.</p>
     </section>
   );

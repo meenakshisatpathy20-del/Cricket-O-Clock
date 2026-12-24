@@ -3,7 +3,7 @@ import { and, asc, desc, eq, gt, lt, or, sql } from 'drizzle-orm';
 import { applyBall, bucketOf, currentInnings, isLegal, newMatch, prepare, replay, runRate, scoreOf, toOvers } from '../engine/rules.ts';
 import { nextBall, type Outcome } from '../engine/simulator.ts';
 import { openOver } from '../engine/predictions.ts';
-import type { Ball, Bucket, ChatMessage, CommentarySource, InningsState, LeaderRow, MatchState } from '../shared/types.ts';
+import type { Ball, Bucket, ChatMessage, CommentarySource, InningsState, LeaderRow, MatchState, StandRow } from '../shared/types.ts';
 import { BUCKETS } from '../shared/types.ts';
 import { config } from './config.ts';
 import { templateLine } from './ai/templates.ts';
@@ -85,12 +85,13 @@ export async function bowl(matchId: string, opts: { forced?: Outcome; minGapMs?:
   });
 }
 
-export async function savePrediction(matchId: string, userId: string, innings: 1 | 2, over: number, bucket: Bucket) {
+export async function savePrediction(matchId: string, userId: string, innings: 1 | 2, over: number, bucket: Bucket, cycle?: number) {
   return db.transaction(async (tx) => {
     // A shared lock on the same row bowl() locks: the check and the save happen with no ball in between.
     const [match] = await tx.select().from(t.matches).where(eq(t.matches.id, matchId)).for('share');
     const target = openOver(match.state, innings, over);
-    if (!target) return { error: 'locked' as const };
+    // Written offline for a match that has since ended? "Over 3" must not land in the next one.
+    if (!target || (cycle !== undefined && cycle !== target.cycle)) return { error: 'locked' as const };
     const [saved] = await tx.insert(t.predictions).values({ matchId, userId, bucket, ...target, savedAtSeq: match.lastSeq }).onConflictDoNothing().returning();
     return saved ? { saved } : { error: 'duplicate' as const };
   });
@@ -120,9 +121,25 @@ export async function leaderboard(matchId: string, limit = 50): Promise<LeaderRo
   return rows.map((r, i) => ({ rank: i + 1, userId: r.user_id, name: r.name, points: r.points, streak: r.streak, accuracy: Math.round((r.exact / r.played) * 100), played: r.played }));
 }
 
-export async function saveChat(matchId: string, userId: string, name: string, text: string): Promise<ChatMessage> {
-  const [m] = await db.insert(t.chatMessages).values({ matchId, userId, text }).returning();
-  return { id: m.id, matchId, userId, name, text, ts: m.createdAt.getTime() };
+/** Points won in this match by the fans sitting in each stand, best first. Empty stands are left out. */
+export async function standBoard(matchId: string, cycle: number): Promise<StandRow[]> {
+  const { rows } = await db.execute<{ stand: string; points: number; fans: number }>(sql`
+    select left(s.seat, 1) as stand, coalesce(sum(p.points), 0)::int as points, count(distinct s.user_id)::int as fans
+    from seats s left join predictions p on p.user_id = s.user_id and p.match_id = s.match_id and p.cycle = ${cycle} and p.status = 'settled'
+    where s.match_id = ${matchId} and s.taken_at > ${new Date(Date.now() - SEAT_HELD_MS).toISOString()}::timestamptz
+    group by 1 order by points desc, fans desc, stand`);
+  return rows.map(({ stand, points, fans }) => ({ stand, points, fans }));
+}
+
+/** A message this fan already sent with this id, so a retry after a lost connection is not posted twice. */
+export async function sentBefore(id: string, userId: string): Promise<{ text: string; matchId: string; ts: number } | null> {
+  const [m] = await db.select().from(t.chatMessages).where(and(eq(t.chatMessages.id, id), eq(t.chatMessages.userId, userId)));
+  return m ? { text: m.text, matchId: m.matchId, ts: m.createdAt.getTime() } : null;
+}
+/** Returns null if a message with this id exists already. */
+export async function saveChat(matchId: string, userId: string, name: string, text: string, id?: string): Promise<ChatMessage | null> {
+  const [m] = await db.insert(t.chatMessages).values({ id, matchId, userId, text }).onConflictDoNothing().returning();
+  return m ? { id: m.id, matchId, userId, name, text, ts: m.createdAt.getTime() } : null;
 }
 export async function recentChat(matchId: string): Promise<ChatMessage[]> {
   const rows = await db.select({ m: t.chatMessages, name: t.users.name }).from(t.chatMessages).innerJoin(t.users, eq(t.users.id, t.chatMessages.userId))

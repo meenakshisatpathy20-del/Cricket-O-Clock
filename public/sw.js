@@ -1,10 +1,10 @@
 // Lets the app open without internet and shows wicket alerts. The score itself is kept in localStorage.
-const CACHE = 'coc-v1';
+const CACHE = 'coc-v2';
 // Saves the page and every file it needs, so one visit is enough to open it offline later.
 async function savePage() {
   const cache = await caches.open(CACHE), page = await fetch('/');
   const files = new Set((await page.clone().text()).match(/\/_next\/static\/[^"'\\ )]+/g) || []);
-  await Promise.all([cache.put('/', page), cache.addAll(['/icon.svg', '/icon-192.png', '/flags/in.svg', '/flags/au.svg']), ...[...files].map((f) => cache.add(f).catch(() => {}))]);
+  await Promise.all([cache.put('/', page), cache.addAll(['/icon.svg', '/icon-192.png', ...['au', 'bd', 'gb-eng', 'in', 'lk', 'nz', 'pk', 'za'].map((f) => `/flags/${f}.svg`)]), ...[...files].map((f) => cache.add(f).catch(() => {}))]);
 }
 self.addEventListener('install', (e) => e.waitUntil(savePage().then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())));

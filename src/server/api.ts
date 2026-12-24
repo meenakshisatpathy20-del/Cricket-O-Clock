@@ -20,13 +20,13 @@ import { room, viewers } from './hub.ts';
 import { waitTime } from './limits.ts';
 import { simulate } from './play.ts';
 import { isPushAddress, pushKey, removePush, savePush } from './push.ts';
-import { ballsAfter, cycleBalls, getMatch, leaderboard, MATCHES, myPredictions, recentChat, recentResults, saveChat, savePrediction, seatsTaken, summaries, takeSeat, verify, votesFor } from './store.ts';
+import { ballsAfter, cycleBalls, getMatch, leaderboard, MATCHES, myPredictions, recentChat, recentResults, saveChat, savePrediction, seatsTaken, sentBefore, standBoard, summaries, takeSeat, verify, votesFor } from './store.ts';
 
 const email = z.string().trim().toLowerCase().pipe(z.email('Enter a valid email address').max(200));
 const signupBody = z.object({ email, password: z.string().min(6, 'Password needs at least 6 characters').max(200), name: z.string().trim().min(1, 'Enter your name').max(40).refine((n) => !locallyAbusive(n), 'Please choose a friendlier name') });
 const loginBody = z.object({ email, password: z.string().min(1).max(200) });
-const predictionBody = z.object({ innings: z.union([z.literal(1), z.literal(2)]), over: z.number().int().min(1), bucket: z.enum(BUCKETS) });
-const chatBody = z.object({ text: z.string().trim().min(1, 'Write a message first').max(280, 'Keep it under 280 characters') });
+const predictionBody = z.object({ innings: z.union([z.literal(1), z.literal(2)]), over: z.number().int().min(1), bucket: z.enum(BUCKETS), cycle: z.number().int().min(0).optional() });
+const chatBody = z.object({ text: z.string().trim().min(1, 'Write a message first').max(280, 'Keep it under 280 characters'), id: z.uuid().optional() });
 const askBody = z.object({ question: z.string().trim().min(2, 'Ask a question first').max(300, 'Keep it under 300 characters') });
 const seatBody = z.object({ seat: z.string().refine((s) => parseSeat(s) !== null, 'No such seat') });
 const simulateBody = z.object({ outcome: z.enum([...OUTCOMES, 'end-innings']).optional(), count: z.number().int().min(1).max(130).default(1) });
@@ -93,7 +93,7 @@ export function addApi(app: FastifyInstance) {
 
   app.post('/api/matches/:id/predictions', fan, async (req, reply) => {
     const b = predictionBody.parse(req.body);
-    const r = await savePrediction(matchId(req), req.user.id, b.innings, b.over, b.bucket);
+    const r = await savePrediction(matchId(req), req.user.id, b.innings, b.over, b.bucket, b.cycle);
     if (r.saved) return reply.code(201).send({ prediction: r.saved });
     return reply.code(409).send(r.error === 'duplicate' ? { error: 'You already predicted this over', code: 'duplicate' } : { error: 'That over has started or is not in this match, so it is locked', code: 'locked' });
   });
@@ -105,15 +105,18 @@ export function addApi(app: FastifyInstance) {
     if (openOver(s, q.innings, q.over)) return reply.code(409).send({ error: 'Votes appear when the over starts' });
     return { votes: await votesFor(matchId(req), { cycle: s.cycle, ...q }) };
   });
-  app.get('/api/matches/:id/leaderboard', open, async (req) => ({ leaderboard: await leaderboard(matchId(req)) }));
+  app.get('/api/matches/:id/leaderboard', open, async (req) => ({ leaderboard: await leaderboard(matchId(req)), stands: await standBoard(matchId(req), room(matchId(req))!.state.cycle) }));
 
   app.get('/api/matches/:id/chat', open, async (req) => ({ messages: await recentChat(matchId(req)) }));
   app.post('/api/matches/:id/chat', fan, async (req, reply) => {
-    const { text } = chatBody.parse(req.body);
+    const { text, id } = chatBody.parse(req.body);
+    const already = async () => { const m = id && await sentBefore(id, req.user.id); return m ? reply.code(200).send({ message: { id, userId: req.user.id, name: req.user.name, ...m } }) : null; };
+    if (await already()) return reply;
     const wait = await waitTime(`chat:${matchId(req)}:${req.user.id}`, 5, 10_000);
     if (wait > 0) return tooMany(reply, wait, 'You can send 5 messages every 10 seconds');
     if (await isAbusive(text)) return reply.code(422).send({ error: 'Message blocked by moderation' });
-    const message = await saveChat(matchId(req), req.user.id, req.user.name, text);
+    const message = await saveChat(matchId(req), req.user.id, req.user.name, text, id);
+    if (!message) return await already() ?? reply.code(409).send({ error: 'That message id is taken' });
     await publish('event', { type: 'chat', ...message });
     return reply.code(201).send({ message });
   });

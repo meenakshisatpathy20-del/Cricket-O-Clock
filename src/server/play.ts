@@ -7,7 +7,7 @@ import { queueCommentary } from './ai/commentary.ts';
 import { writeSummary } from './ai/summary.ts';
 import { room } from './hub.ts';
 import { sendWicketAlerts } from './push.ts';
-import { bowl, leaderboard, tidyUp, votesFor, type Bowled } from './store.ts';
+import { bowl, leaderboard, standBoard, tidyUp, votesFor, type Bowled } from './store.ts';
 
 const report = (what: string) => (err: Error) => console.error(`${what} failed:`, err.message);
 
@@ -27,7 +27,7 @@ async function after(matchId: string, { ball, state, settled, inningsEnded, over
     const over = { cycle: ball.cycle, innings: ball.innings, over: ball.over };
     await publish('event', { type: 'votes', matchId, ...over, votes: await votesFor(matchId, over) });
   }
-  if (settled) await publish('event', { type: 'leaderboard', matchId, leaderboard: await leaderboard(matchId), settled });
+  if (settled) await publish('event', { type: 'leaderboard', matchId, leaderboard: await leaderboard(matchId), stands: await standBoard(matchId, settled.cycle), settled });
   if (ball.isWicket) void sendWicketAlerts(ball).catch(report('Wicket alert'));
   if (inningsEnded) void writeSummary(matchId, state, inningsEnded).catch(report('Innings summary'));
 }

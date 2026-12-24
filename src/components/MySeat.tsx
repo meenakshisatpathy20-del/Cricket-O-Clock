@@ -8,6 +8,7 @@ import { api, ApiError } from '../lib/api.ts';
 import type { View } from '../lib/feed.ts';
 import { ballName, plural } from '../lib/format.ts';
 import { SeatView } from '../lib/seatview.ts';
+import { Invite } from './Invite.tsx';
 import { track } from './Analytics.tsx';
 
 export function MySeat({ matchId, state, view, mySeat, stand, setStand, userId, onLogin }: { matchId: string; state: MatchState; view: View; mySeat: string; stand: string; setStand: (s: string) => void; userId?: string; onLogin: () => void }) {
@@ -33,6 +34,7 @@ export function MySeat({ matchId, state, view, mySeat, stand, setStand, userId, 
           <p className="text-sm"><b>{seatName(mySeat)}.</b> {into ? (into === mySeat[0] ? <b className="text-six">That six is coming into your stand!</b> : `Ball ${ballName(last!)} went into Stand ${into}.`) : near.length ? `${plural(near.length, 'fan')} near you.` : 'Nobody else in your stand yet.'}</p>
           <button className="chip" onClick={() => { setStand(mySeat[0]); setChoosing(true); }}>Move</button>
         </div>
+        <div className="px-3.5"><Invite stand={mySeat[0]} /></div>
       </section>
     );
   }

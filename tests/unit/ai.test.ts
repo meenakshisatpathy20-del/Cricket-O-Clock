@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 vi.hoisted(() => { process.env.DATABASE_URL ??= 'postgres://unused/unused'; delete process.env.AI_API_KEY; });
 import { checkCommentary, findInvention } from '../../src/server/ai/check.ts';
-import { matchFacts } from '../../src/server/ai/ask.ts';
+import { matchFacts } from '../../src/server/ai/match-facts.ts';
 import { buildFacts } from '../../src/server/ai/facts.ts';
 import { locallyAbusive } from '../../src/server/ai/moderation.ts';
 import { templateLine } from '../../src/server/ai/templates.ts';

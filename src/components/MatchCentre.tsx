@@ -9,7 +9,9 @@ import { matchPulse } from '../engine/insight.ts';
 import { MatchFeed, type View } from '../lib/feed.ts';
 import { Sketch } from '../lib/sketch.ts';
 import { api, setSession, useSession } from '../lib/api.ts';
-import { plural } from '../lib/format.ts';
+import { plural, seconds } from '../lib/format.ts';
+import { flush, useOutbox } from '../lib/outbox.ts';
+import { STANDS } from '../shared/seats.ts';
 import { Brand, Flag } from './Brand.tsx';
 import { AdminBar, AuthDialog, Dialog } from './Dialogs.tsx';
 import { Extras } from './Extras.tsx';
@@ -17,6 +19,7 @@ import { Feed } from './Feed.tsx';
 import { Predict } from './Predict.tsx';
 import { Pulse, Scoreboard } from './Scoreboard.tsx';
 import { Scorecard } from './Scorecard.tsx';
+import { Connection } from './Connection.tsx';
 import { IfOnly } from './IfOnly.tsx';
 import { PlayBall } from './PlayBall.tsx';
 import { MySeat } from './MySeat.tsx';
@@ -75,12 +78,25 @@ export function MatchCentre({ matchId }: { matchId: string }) {
     }).catch(() => {});
   }, [view.settled]);
 
+  // Send what was waiting as soon as we are live, and try again while anything is left.
+  const waiting = useOutbox().filter((i) => i.userId === session?.user.id).length, [connection, setConnection] = useState(false);
+  useEffect(() => {
+    if (status !== 'live' || !waiting || !session) return;
+    const send = () => void flush(session.user.id).then((said) => { if (said) setNotice(said); });
+    send();
+    const t = setInterval(send, 4000);
+    return () => clearInterval(t);
+  }, [status, waiting, session]);
+  // A friend's invitation opens their stand.
+  useEffect(() => { const s = new URLSearchParams(location.search).get('stand') ?? ''; if (STANDS.includes(s)) { setStand(s); setScene('seat'); } }, []);
+
   if (status === 'error') return <main className="wrap grid min-h-dvh place-content-center gap-4 p-6 text-center"><p className="font-hand text-3xl">No such match.</p><Link href="/" className="btn">Go to the live match</Link></main>;
 
   const bat = TEAMS[inn?.team ?? 'IND'], bowl = TEAMS[inn?.bowlingTeam ?? 'AUS'], stripes = bat.stripes;
   const colours = { '--a': bat.accent, '--b': bowl.accent, '--f1': stripes[0], '--f2': stripes[1], '--f3': stripes[2], '--beat': `${state ? (60 / matchPulse(state, last?.runs, last?.isWicket)).toFixed(2) : 0.8}s` } as React.CSSProperties;
   // Wides can't be hit, and a match needs its first balls in memory to be rebuilt.
   const playable = balls.findLast((b) => b.extraType !== 'wide') ?? null;
+  const label = delay > 0 && status === 'live' ? `${delay}s behind` : STATUS[status];
   const cut = status === 'reconnecting' || status === 'offline';
   const go = (t: Tab) => { setTab(t); scrollTo({ top: Math.min(scrollY, 114) }); };
   const replay = (b: Ball) => { if (!matchMedia('(min-width: 900px)').matches) setScene('pitch'); sketch.current?.play(b); if (scrollY > 200) scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); };
@@ -90,7 +106,7 @@ export function MatchCentre({ matchId }: { matchId: string }) {
     <div style={colours} className="pb-24">
       <div className="wrap">
         <div className="flex items-center gap-1 px-3.5 py-2"><Brand />
-          <span className="mr-1 flex items-center gap-[7px] whitespace-nowrap text-sm font-bold" role="status"><span className={`live-dot ${status === 'live' ? '' : 'off'}`} />{delay > 0 && status === 'live' ? `${delay}s behind` : STATUS[status]}</span>
+          <button className="flex min-h-11 items-center gap-[7px] whitespace-nowrap px-1 text-sm font-bold" onClick={() => setConnection(true)}><span className={`live-dot ${status === 'live' ? '' : 'off'}`} /><span role="status">{label}</span>{waiting > 0 && <span className="grid h-6 min-w-6 place-items-center rounded-full bg-raised px-1.5">{waiting}<span className="sr-only"> waiting to send</span></span>}</button>
           <button className="grid size-11 place-items-center" onClick={flip} aria-label="Switch between floodlight and daylight colours"><Contrast size={22} aria-hidden /></button>
           <button className="grid size-11 place-items-center" onClick={() => (session ? setAccount(true) : setLogin(true))} aria-label={session ? `Your account, ${session.user.name}` : 'Join or log in'}><CircleUserRound size={24} aria-hidden className={session ? 'text-four' : ''} /></button>
         </div>
@@ -99,9 +115,9 @@ export function MatchCentre({ matchId }: { matchId: string }) {
       <header className="board">
         {state ? <Scoreboard state={state} balls={balls} stopped={cut} /> : <div className="wrap flex items-center justify-between p-3.5" aria-label="Loading the score"><div className="grid gap-2"><div className="bone h-4 w-32" /><div className="bone h-10 w-40" /><div className="bone h-4 w-48" /></div><div className="bone size-24 !rounded-full" /></div>}
         <div role="status">
-          {cut && <p className="bg-six px-3.5 py-2 text-[15px] font-bold text-on-accent">{status === 'offline' ? 'You’re offline.' : 'Hold on, we’ve lost signal.'} {state ? `This is the score ${view.savedAt && !view.fresh ? `saved at ${new Date(view.savedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : 'at the last ball you saw'}. We’ll catch you up.` : 'We’ll keep trying.'}</p>}
-          {!cut && view.missed && view.missed.balls > 0 && <p className="bg-six px-3.5 py-2 text-[15px] font-bold text-on-accent">You missed {plural(view.missed.balls, 'ball')}: {plural(view.missed.runs, 'run')}, {plural(view.missed.wickets, 'wicket')}. All caught up, nothing lost.</p>}
-          {!cut && !view.missed?.balls && notice && <p className="bg-ink px-3.5 py-2 text-[15px] font-bold text-bg">{notice}</p>}
+          {cut && <p className="bg-six px-3.5 py-2 text-[15px] font-bold text-on-accent">{status === 'offline' ? 'You’re offline.' : 'Hold on, we’ve lost signal.'} {state ? `This is the score ${view.savedAt && !view.fresh ? `saved at ${new Date(view.savedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : 'at the last ball you saw'}. We’ll catch you up. You can still predict, chat, ask and play.` : 'We’ll keep trying.'}</p>}
+          {!cut && view.missed && view.missed.balls > 0 && <p className="bg-six px-3.5 py-2 text-[15px] font-bold text-on-accent">You missed {plural(view.missed.balls, 'ball')}: {plural(view.missed.runs, 'run')}, {plural(view.missed.wickets, 'wicket')}. All caught up{view.caughtUp ? ` in ${seconds(view.caughtUp.ms)}` : ''}, nothing lost.</p>}
+          {!cut && notice && <p className="bg-ink px-3.5 py-2 text-[15px] font-bold text-bg">{notice}</p>}
         </div>
       </header>
       <main className="wrap split">
@@ -122,9 +138,9 @@ export function MatchCentre({ matchId }: { matchId: string }) {
           {!state ? <div className="grid gap-3"><div className="bone h-32" />{[1, 2, 3, 4].map((i) => <div key={i} className="bone h-10" />)}</div> : <>
             {tab === 'Live' && <><Predict matchId={matchId} state={state} view={view} delayed={delay > 0} onLogin={() => setLogin(true)} /><Feed balls={balls} summaries={view.summaries} cycle={state.cycle} onReplay={replay} onIfOnly={setChanged} /></>}
             {tab === 'Card' && <Scorecard state={state} balls={balls} />}
-            {tab === 'Chat' && <Chat matchId={matchId} messages={view.chat} onLogin={() => setLogin(true)} />}
-            {tab === 'Ask' && <Ask matchId={matchId} />}
-            {tab === 'Ranks' && <Ranks board={view.board} />}
+            {tab === 'Chat' && <Chat matchId={matchId} messages={view.chat} live={status === 'live'} onLogin={() => setLogin(true)} />}
+            {tab === 'Ask' && <Ask matchId={matchId} view={view} />}
+            {tab === 'Ranks' && <Ranks board={view.board} stands={view.stands} mySeat={mySeat} />}
           </>}
         </div>
       </main>
@@ -137,6 +153,7 @@ export function MatchCentre({ matchId }: { matchId: string }) {
       <p className="sr-only" aria-live="polite">{news}</p>
       <IfOnly ball={changed} balls={balls} state={state} onClose={() => setChanged(null)} />
       <PlayBall ball={batting} balls={balls} state={state} onClose={() => setBatting(null)} />
+      <Connection open={connection} view={view} label={label} onClose={() => setConnection(false)} />
       <AuthDialog open={login} onClose={() => setLogin(false)} />
       <Dialog open={account} title={session?.user.name ?? ''} onClose={() => setAccount(false)}>
         <p className="text-muted">{session?.user.email.endsWith('@guest.cricketoclock.app') ? 'You’re a guest. Your points live on this device only.' : session?.user.email}{session?.user.role === 'admin' ? ' (admin)' : ''}</p>

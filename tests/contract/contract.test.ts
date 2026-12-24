@@ -257,6 +257,44 @@ describe('M5 chat', () => {
   });
 });
 
+describe('Coming back from offline', () => {
+  it('posts a message once however many times it is retried, and only for its own fan', async () => {
+    const [f, other] = await Promise.all([newFan(A), newFan(A)]), id = crypto.randomUUID(), watcher = await Client.open(B, 'demo');
+    const say = (token: string, base: string) => call(base, '/api/matches/demo/chat', { token, body: { id, text: 'Written in a tunnel' } });
+    const tries = await Promise.all(Array.from({ length: 8 }, (_, i) => say(f.token, i % 2 ? A : B)));
+    // Never an error for the retry, apart from the usual five in ten seconds.
+    expect(tries.filter((r) => r.status === 201)).toHaveLength(1);
+    expect(tries.every((r) => [200, 201, 429].includes(r.status))).toBe(true);
+    expect((await say(f.token, A)).body.message.id).toBe(id);
+    expect((await say(other.token, A)).status).toBe(409);
+    await sleep(300);
+    expect(watcher.of('chat').filter((m) => m.id === id)).toHaveLength(1);
+    watcher.close();
+  });
+  it('refuses a late prediction for a match that has ended, instead of putting it in the next one', async () => {
+    const f = await newFan(A), m = await toOverBreak(), b = { innings: 1, over: 9, bucket: '6-10' };
+    expect((await call(A, '/api/matches/practice/predictions', { token: f.token, body: { ...b, cycle: m.nextOver.cycle - 1 } })).status).toBe(409);
+    const ok = await call(A, '/api/matches/practice/predictions', { token: f.token, body: { innings: m.nextOver.innings, over: m.nextOver.over, bucket: '6-10', cycle: m.nextOver.cycle } });
+    expect(ok.status).toBe(201);
+  });
+  it('adds up the points of the fans in each stand', async () => {
+    const m = await toOverBreak(), fans = await Promise.all(['0-5', '6-10', '11+'].map(async (bucket, i) => {
+      const f = await newFan(A), at = (path: string, body: unknown) => call(A, `/api/matches/practice/${path}`, { token: f.token, body });
+      expect((await at('seats', { seat: ['K1-1', 'K1-2', 'L1-1'][i] })).status).toBe(201);
+      expect((await at('predictions', { ...m.nextOver, bucket })).status).toBe(201);
+      return f;
+    }));
+    expect(fans).toHaveLength(3);
+    const watcher = await Client.open(B, 'practice');
+    await sim('1', 6);
+    const e = await until('stands', () => watcher.of('leaderboard').find((x) => x.settled.over === m.nextOver.over));
+    watcher.close();
+    // Six runs: 6-10 was right (10), 0-5 and 11+ were one away (3 each).
+    expect(e.settled.runs).toBe(6);
+    const of = (list: any[], s: string) => list.find((x) => x.stand === s);
+    for (const list of [e.stands, (await call(B, '/api/matches/practice/leaderboard')).body.stands]) { expect(of(list, 'K')).toEqual({ stand: 'K', points: 13, fans: 2 }); expect(of(list, 'L')).toEqual({ stand: 'L', points: 3, fans: 1 }); }
+  });
+});
 describe('Virtual seats', () => {
   it('gives a seat to exactly one of 20 fans, on two servers, and tells everyone', async () => {
     const watcher = await Client.open(B, 'demo'), fans = await Promise.all(Array.from({ length: 20 }, (_, i) => newFan(A, `Seat ${i}`)));

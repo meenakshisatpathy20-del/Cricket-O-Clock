@@ -89,6 +89,8 @@ export interface MatchState {
 }
 
 export interface LeaderRow { rank: number; userId: string; name: string; points: number; streak: number; accuracy: number; played: number }
+/** Fans who sit together score together: points won in one match by everyone in a stand. */
+export interface StandRow { stand: string; points: number; fans: number }
 export interface ChatMessage { id: string; matchId: string; userId: string; name: string; text: string; ts: number }
 export interface Highlight { text: string; seqs: number[] }
 export interface InningsSummary { matchId: string; cycle: number; innings: number; team: string; headline: string; highlights: Highlight[]; source: CommentarySource; ts: number }
@@ -98,7 +100,7 @@ export type ServerEvent =
   | Ball
   | { type: 'commentary_update'; matchId: string; ballSeq: number; commentary: string; source: CommentarySource }
   | ({ type: 'chat' } & ChatMessage)
-  | { type: 'leaderboard'; matchId: string; leaderboard: LeaderRow[]; settled: { cycle: number; innings: number; over: number; runs: number; bucket: Bucket } | null }
+  | { type: 'leaderboard'; matchId: string; leaderboard: LeaderRow[]; stands: StandRow[]; settled: { cycle: number; innings: number; over: number; runs: number; bucket: Bucket } | null }
   | { type: 'seat'; matchId: string; seat: string; userId: string; name: string }
   | ({ type: 'innings_summary' } & InningsSummary)
   | { type: 'votes'; matchId: string; cycle: number; innings: number; over: number; votes: Record<Bucket, number> };

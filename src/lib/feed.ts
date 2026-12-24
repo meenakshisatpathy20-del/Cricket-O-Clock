@@ -1,7 +1,7 @@
 // The browser's side of the live feed. It works out the score itself, by applying each ball with the
 // same rules engine the server uses, so what a fan sees is always built from real deliveries.
 import { applyBall, newMatch } from '../engine/rules.ts';
-import type { Ball, ChatMessage, InningsSummary, LeaderRow, MatchState, ServerEvent } from '../shared/types.ts';
+import type { Ball, ChatMessage, InningsSummary, LeaderRow, MatchState, ServerEvent, StandRow } from '../shared/types.ts';
 import type { Seat } from '../shared/seats.ts';
 import { api } from './api.ts';
 
@@ -24,10 +24,13 @@ export interface View {
   settled: Settled;
   missed: { balls: number; runs: number; wickets: number } | null;
   savedAt: number | null;
+  stands: StandRow[];
+  /** How the last reconnect went: balls caught up, and the time from starting to connect until live again. */
+  caughtUp: { balls: number; ms: number } | null;
 }
 interface Welcome { type: 'welcome'; now: number; streamId: string; lastSeq: number; replaying: number; reset: boolean; truncated: boolean }
 
-const EMPTY: View = { status: 'loading', state: null, balls: [], fresh: 0, summaries: [], results: [], board: null, chat: null, seats: [], votes: null, settled: null, missed: null, savedAt: null };
+const EMPTY: View = { status: 'loading', state: null, balls: [], fresh: 0, summaries: [], results: [], board: null, chat: null, seats: [], votes: null, settled: null, missed: null, savedAt: null, stands: [], caughtUp: null };
 
 export class MatchFeed {
   view: View = EMPTY;
@@ -41,6 +44,7 @@ export class MatchFeed {
   private clockOffset = 0;
   private attempts = 0;
   private lastHeard = 0;
+  private connectStarted = 0;
   private retry?: ReturnType<typeof setTimeout>;
   private timers: ReturnType<typeof setInterval>[] = [];
   private missedTimer?: ReturnType<typeof setTimeout>;
@@ -81,6 +85,7 @@ export class MatchFeed {
     if (!this.running || this.unplugged) return;
     this.drop();
     clearTimeout(this.retry);
+    this.connectStarted = performance.now();
     try {
       const page = await api<{ state: MatchState; summaries: InningsSummary[]; results: PastResult[] }>(`/api/matches/${this.matchId}`);
       if (!this.running || this.unplugged) return;
@@ -100,8 +105,8 @@ export class MatchFeed {
   }
   private async loadSide() {
     const [board, chat, seats] = await Promise.allSettled([
-      api<{ leaderboard: LeaderRow[] }>(`/api/matches/${this.matchId}/leaderboard`), api<{ messages: ChatMessage[] }>(`/api/matches/${this.matchId}/chat`), api<{ seats: Seat[] }>(`/api/matches/${this.matchId}/seats`)]);
-    if (board.status === 'fulfilled') this.set({ board: board.value.leaderboard });
+      api<{ leaderboard: LeaderRow[]; stands: StandRow[] }>(`/api/matches/${this.matchId}/leaderboard`), api<{ messages: ChatMessage[] }>(`/api/matches/${this.matchId}/chat`), api<{ seats: Seat[] }>(`/api/matches/${this.matchId}/seats`)]);
+    if (board.status === 'fulfilled') this.set({ board: board.value.leaderboard, stands: board.value.stands });
     if (chat.status === 'fulfilled') this.set({ chat: chat.value.messages });
     if (seats.status === 'fulfilled') this.set({ seats: seats.value.seats });
   }
@@ -166,7 +171,7 @@ export class MatchFeed {
   private nowLive() {
     this.wasLive = true;
     this.set({ status: 'live' });
-    if (this.view.missed) { clearTimeout(this.missedTimer); this.missedTimer = setTimeout(() => this.set({ missed: null }), 8000); }
+    if (this.view.missed) { this.set({ caughtUp: { balls: this.view.missed.balls, ms: performance.now() - this.connectStarted } }); clearTimeout(this.missedTimer); this.missedTimer = setTimeout(() => this.set({ missed: null }), 8000); }
   }
 
   /** Shows every event whose time has come. With no TV delay that means at once. */
@@ -188,7 +193,7 @@ export class MatchFeed {
         const i = newBalls.findIndex((b) => b.seq === e.ballSeq);
         if (i >= 0) newBalls[i] = { ...newBalls[i], ...line }; else v.balls = v.balls.map((b) => (b.seq === e.ballSeq ? { ...b, ...line } : b));
       } else if (e.type === 'chat') { if (!v.chat?.some((m) => m.id === e.id)) v.chat = [...(v.chat ?? []), e].slice(-100);
-      } else if (e.type === 'leaderboard') { v.board = e.leaderboard; v.settled = e.settled;
+      } else if (e.type === 'leaderboard') { v.board = e.leaderboard; v.stands = e.stands; v.settled = e.settled;
       } else if (e.type === 'seat') v.seats = [...v.seats.filter((s) => s.seat !== e.seat && s.userId !== e.userId), { seat: e.seat, userId: e.userId, name: e.name }];
       else if (e.type === 'votes') v.votes = e;
       else if (e.type === 'innings_summary') v.summaries = [e, ...v.summaries.filter((s) => s.innings !== e.innings || s.cycle !== e.cycle)].slice(0, 2);
@@ -206,8 +211,8 @@ export class MatchFeed {
   private save() {
     if (Date.now() - this.savedAt < 2000 || !this.view.state) return;
     this.savedAt = Date.now();
-    const { state, balls, summaries, results } = this.view;
-    try { localStorage.setItem(`coc:match:${this.matchId}`, JSON.stringify({ streamId: this.streamId, at: Date.now(), state, balls, summaries, results })); } catch { /* storage is full or blocked: only offline reading is lost */ }
+    const { state, balls, summaries, results, board, stands, chat, seats } = this.view;
+    try { localStorage.setItem(`coc:match:${this.matchId}`, JSON.stringify({ streamId: this.streamId, at: Date.now(), state, balls, summaries, results, board, stands, chat, seats })); } catch { /* storage is full or blocked: only offline reading is lost */ }
   }
   private restore() {
     try {
@@ -215,7 +220,7 @@ export class MatchFeed {
       if (!s?.state) return;
       this.streamId = s.streamId;
       this.received = s.state.seq;
-      this.set({ state: s.state, balls: s.balls, summaries: s.summaries, results: s.results, savedAt: s.at, status: 'syncing' });
+      this.set({ state: s.state, balls: s.balls, summaries: s.summaries, results: s.results, board: s.board ?? null, stands: s.stands ?? [], chat: s.chat ?? null, seats: s.seats ?? [], savedAt: s.at, status: 'syncing' });
     } catch { /* start fresh */ }
   }
 }
