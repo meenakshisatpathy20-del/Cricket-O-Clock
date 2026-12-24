@@ -23,8 +23,13 @@ while (balls.length < 95) {
 }
 const jobs = (process.env.JOBS ?? 'lines,ask,chat,summary').split(','), time: number[] = [];
 const timed = async <T>(fn: () => Promise<T>) => { const t = Date.now(); try { return await fn(); } finally { time.push(Date.now() - t); } };
-/** Two at a time, so a small computer isn't swamped. */
-async function each<A, R>(list: A[], fn: (a: A) => Promise<R>): Promise<R[]> { const out: R[] = []; let i = 0; await Promise.all([0, 1].map(async () => { while (i < list.length) { const k = i++; out[k] = await timed(() => fn(list[k])); } })); return out; }
+/** Two at a time, or spread out with AI_PER_MINUTE to stay inside a free plan's limits. */
+const gap = process.env.AI_PER_MINUTE ? 60_000 / Number(process.env.AI_PER_MINUTE) : 0;
+async function each<A, R>(list: A[], fn: (a: A) => Promise<R>): Promise<R[]> {
+  const out: R[] = []; let i = 0;
+  await Promise.all((gap ? [0] : [0, 1]).map(async () => { while (i < list.length) { const k = i++; out[k] = await timed(() => fn(list[k])); if (gap) await new Promise((r) => setTimeout(r, gap)); } }));
+  return out;
+}
 
 if (jobs.includes('lines')) {
   const pick = [...new Set([...balls.filter((b) => b.isWicket).slice(0, 4), ...balls.filter((b) => b.runs >= 4).slice(0, 4), ...balls.filter((b) => b.extraType).slice(0, 3), ...balls.slice(20, 25)])];

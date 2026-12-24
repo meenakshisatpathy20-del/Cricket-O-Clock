@@ -19,6 +19,9 @@ services:
       - { key: ADMIN_PASSWORD, sync: false }
       - { key: AI_PROVIDER, value: groq }
       - { key: AI_API_KEY, sync: false }
+      # Sized for Groq's free plan. On a paid plan, remove both lines for a fresh AI line on every ball within seconds.
+      - { key: AI_DAILY_LIMIT, value: '100' }
+      - { key: AI_MIN_GAP_MS, value: '18000' }
   - type: keyvalue
     name: cricket-oclock-redis
     region: singapore

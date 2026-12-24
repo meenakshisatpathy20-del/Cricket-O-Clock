@@ -36,6 +36,19 @@ export function findInvention(text: string, facts: string): string | null {
 /** Which words belong to which way of getting out. */
 const DISMISSALS: [RegExp, string][] = [[/\bbowled\b/i, 'bowled'], [/\b(caught|catch)\b/i, 'caught'], [/\bstumped\b/i, 'stumped'], [/\b(lbw|leg before)\b/i, 'lbw'], [/\brun out\b/i, 'run out']];
 
+const SCORES = '(?:hits?|smash(?:es)?|smacks?|scores?|nudges?|push(?:es)?|works?|finds?|clears?|launch(?:es)?|lofts?|lifts?|punch(?:es)?|whacks?|slams?|collects?|picks? up|blasts?|crunch(?:es)?|cracks?|guides?|steers?|places?|taps?|runs?|muscles?|thumps?|sends?\\b(?! down)|takes?\\b(?! (?:the|a|his|another) wicket))';
+/** The right names in the wrong jobs: a real AI wrote "Nairo hits a four off Boydon" when Nairo was bowling. */
+export function rolesMixed(text: string, b: BallFacts): string | null {
+  const any = (name: string) => `(?:${name}|${name.split(' ').filter((p) => p.length > 2).join('|')})(?![\\p{L}])`;
+  const says = (re: string) => new RegExp(`(?<![\\p{L}])${re}`, 'iu').test(text);
+  if ((b.runs || b.isWicket) && !says(any(b.batter))) return 'misses the batter';
+  // "Nairo hits the stumps" is fine when it is a wicket.
+  if ((!b.isWicket && says(`${any(b.bowler)}(?: \\w+ly)? ${SCORES}`)) || says(`(?:off|against) ${any(b.batter)}`) || says(`${any(b.batter)}['’]s? (?:\\w+ )?(?:delivery|ball|over|bowling|spell)`)) return 'swaps batter and bowler';
+  // Our data doesn't say who took a catch, broke the stumps or threw the ball.
+  if (b.isWicket && b.wicketType !== 'bowled' && b.wicketType !== 'lbw' && says(`(?:caught|catch|stumped|run out)[^.!]* by ${any(b.bowler)}`)) return 'credits the wrong player';
+  return null;
+}
+
 /** Commentary has stricter rules: it must also describe the right event, in the right place. */
 export function checkCommentary(text: string, b: BallFacts, facts: string): string | null {
   if (text.length < 8 || text.length > 200) return 'length';
@@ -50,7 +63,7 @@ export function checkCommentary(text: string, b: BallFacts, facts: string): stri
   if (b.isWicket && !says(/\b(out|gone|wicket|bowled|caught|catch|stumped|stumps|lbw|run out|dismissed|departs|falls)\b/i)) return 'misses the wicket';
   if (DISMISSALS.some(([word, type]) => says(word) && b.wicketType !== type)) return 'wrong dismissal';
   if (b.runs !== 6 && says(/\b(six|sixer|maximum)\b/i)) return 'claims a six';
-  if (b.runs !== 4 && says(/\bfours?\b/i)) return 'claims a four';
+  if (b.runs !== 4 && says(b.extras === 4 ? /\bfours?\b(?! (?:leg )?byes)/i : /\bfours?\b/i)) return 'claims a four';
   if (b.runs !== 4 && b.runs !== 6 && says(/\b(boundary|over the rope|to the fence)\b/i)) return 'claims a boundary';
   if (b.extraType !== 'wide' && says(/\bwide (ball|called|from|down)\b/i)) return 'claims a wide';
   if (b.extraType !== 'noball' && says(/\bno[- ]ball\b/i)) return 'claims a no-ball';
@@ -59,6 +72,8 @@ export function checkCommentary(text: string, b: BallFacts, facts: string): stri
   if (says(/\b(hat[- ]?trick|maiden|partnership|captain|debut|record|career|in a row|consecutive|back[- ]to[- ]back|personal best|off the mark|wicket-?keeper|first (runs?|ball)|new batter|last over|final over)\b/i)) return 'invents history';
   // Pace, delivery and shot are not in our data, so the AI may not make them up.
   if (says(/\b(yorker|bouncer|googly|full toss|short ball|good length|slower ball|edge[sd]?|edging|cuts?|cutting|pull(?:s|ed)|hook(?:s|ed)|dr(?:ives?|ove)|sweeps?|swept|flick(?:s|ed)?|glance[sd]?|inswinger|outswinger|leg[- ]?break|off[- ]?break|doosra|reverse sweep|scoop|cover drive|straight drive|pull shot|hook shot|km\/?h|kph|mph)\b/i)) return 'invents a delivery or shot';
+  const mixed = rolesMixed(text, b);
+  if (mixed) return mixed;
   // It must say what happened, not only avoid saying what didn't.
   if (!b.isWicket) {
     if (b.extraType === 'wide' && !says(/\bwides?\b/i)) return 'misses the wide';

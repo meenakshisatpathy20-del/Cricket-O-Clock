@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 vi.hoisted(() => { process.env.DATABASE_URL ??= 'postgres://unused/unused'; delete process.env.AI_API_KEY; });
-import { checkCommentary, findInvention } from '../../src/server/ai/check.ts';
+import { checkCommentary, findInvention, rolesMixed } from '../../src/server/ai/check.ts';
 import { matchFacts } from '../../src/server/ai/match-facts.ts';
 import { buildFacts } from '../../src/server/ai/facts.ts';
 import { locallyAbusive } from '../../src/server/ai/moderation.ts';
@@ -8,6 +8,7 @@ import { templateLine } from '../../src/server/ai/templates.ts';
 import { applyBall, currentInnings, newMatch } from '../../src/engine/rules.ts';
 import { nextBall } from '../../src/engine/simulator.ts';
 import type { BallFacts } from '../../src/shared/types.ts';
+import { TEAMS } from '../../src/shared/teams.ts';
 import { ABUSE, FINE } from '../../src/server/ai/moderation-examples.ts';
 
 const ball: BallFacts = { innings: 1, over: 5, ballInOver: 3, batter: 'Kabir Sethia', nonStriker: 'Dev Malhani', bowler: 'Jai Walkerby', runs: 4, extras: 0, extraType: null, isWicket: false, wicketType: null, freeHit: false, zone: 'cover', angle: 50, distance: 1 };
@@ -51,11 +52,39 @@ describe('moderation without AI', () => {
   it.each(FINE)('allows: %s', (t) => expect(locallyAbusive(t)).toBe(false));
 });
 
+describe('who did what', () => {
+  // Real lines from a real model. Every name and number in the first group is in the data, but in the wrong job.
+  const b = (o: Partial<BallFacts>): BallFacts => ({ innings: 1, over: 1, ballInOver: 1, batter: 'Lachie Boydon', nonStriker: 'Tom Hartigan', bowler: 'Vivaan Nairo', runs: 0, extras: 0, extraType: null, isWicket: false, wicketType: null, freeHit: false, zone: null, angle: null, distance: null, ...o });
+  const out = (wicketType: BallFacts['wicketType']) => b({ isWicket: true, wicketType });
+  it.each<[string, BallFacts]>([
+    ['Vivaan Nairo hits a FOUR to point off Lachie Boydon.', b({ runs: 4 })], ['Vivaan Nairo sends Lachie Boydon a boundary towards point, four runs.', b({ runs: 4 })], ['Vivaan Nairo scores 2 runs towards fine leg.', b({ runs: 2 })],
+    ['Lachie Boydon\'s delivery was wide, adding a run.', b({ extras: 1, extraType: 'wide' })], ['A crisp two off Boydon.', b({ runs: 2 })], ['Lachie Boydon is out stumped by Vivaan Nairo.', out('stumped')], ['Lachie Boydon is out caught towards long-on by Nairo.', out('caught')],
+  ])('refuses: %s', (text, ball) => expect(rolesMixed(text, ball)).not.toBeNull());
+  it.each<[string, BallFacts]>([
+    ['Lachie Boydon hits a FOUR to point off Vivaan Nairo.', b({ runs: 4 })], ['Nairo to Boydon, and that is a single.', b({ runs: 1 })], ['Vivaan Nairo sends down a dot to Boydon.', b({})],
+    ['Boydon is bowled by Nairo!', out('bowled')], ['Nairo takes the wicket, Boydon caught!', out('caught')], ['Four off the bat of Boydon!', b({ runs: 4 })],
+  ])('allows: %s', (text, ball) => expect(rolesMixed(text, ball)).toBeNull());
+});
+
+it('lets four byes be called four byes, but not a four', () => {
+  const ball: BallFacts = { innings: 1, over: 1, ballInOver: 1, batter: 'Lachie Boydon', nonStriker: 'Tom Hartigan', bowler: 'Zubin Dastoor', runs: 0, extras: 4, extraType: 'bye', isWicket: false, wicketType: null, freeHit: false, zone: null, angle: null, distance: null };
+  const facts = 'Bowler Zubin Dastoor to batter Lachie Boydon. Result: 4 byes, not off the bat.';
+  expect(checkCommentary('Lachie Boydon sees four byes run away.', ball, facts)).toBeNull();
+  expect(checkCommentary('Lachie Boydon hits a four!', ball, facts)).toBe('claims a four');
+});
+
 describe('Ask without AI', () => {
   let s = newMatch(0, 0, 10);
   for (let i = 0; i < 90 && !s.result; i++) s = applyBall(s, nextBall(s, () => 0.42 + (i % 7) * 0.05));
   const fs = buildFacts(s, []);
   const ids = (q: string) => matchFacts(q, s, fs).map((f) => f.id);
+  it('adds up the last few overs, and names the squads', () => {
+    const inn = currentInnings(s), done = Math.floor(inn.legal / 6), text = (q: string) => matchFacts(q, s, fs).map((f) => f.text).join(' ');
+    if (done >= 3) expect(text('Runs in last 3 overs?')).toContain(`made ${inn.overs.slice(done - 3, done).reduce((a, o) => a + o.runs, 0)} run`);
+    else expect(ids('Runs in last 3 overs?')).toEqual([`inn${s.innings}_total`]);
+    expect(ids('Runs in the last 40 overs?')).toEqual([]);
+    expect(ids(`Who is in the ${TEAMS[s.inns[0].team].name} squad?`)).toEqual([`squad_${s.inns[0].team}`]);
+  });
   it('finds the right fact', () => {
     expect(ids('Who is the top scorer?')).toEqual(['top_scorer']);
     expect(ids('who has the most wickets')).toEqual(['best_bowler']);

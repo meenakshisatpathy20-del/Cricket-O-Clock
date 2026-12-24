@@ -11,6 +11,7 @@ const SYSTEM = `You are a warm, witty cricket commentator writing for fans who l
 For each delivery write ONE line of at most 20 words, based ONLY on its data.
 Never add a number, name or place that is not in the data. Never say what kind of ball or shot it was (no "short ball", "edge", "cut", "drive"), because we don't know.
 Don't copy the words "Result" or "Score now".
+The batter hits the ball and scores the runs; the bowler never does. We don't know which fielder took a catch or a stumping, so never say who did.
 Say clearly what happened, using the exact result given. Write a full, lively sentence with the batter's name. Vary your openings. No emojis or hashtags.
 Reply with JSON: an object with "lines", a list with one object per delivery holding "seq" (its number) and "text" (your sentence).`;
 
@@ -19,7 +20,7 @@ export function factsOf(b: Ball): string {
   const extra = b.extraType === 'wide' ? 'WIDE' : b.extraType === 'noball' ? `NO-BALL${b.runs ? `, and ${b.runs} off the bat` : ''}` : b.extraType === 'legbye' ? `${b.extras} leg bye${b.extras > 1 ? 's' : ''}, not off the bat` : b.extraType ? `${b.extras} bye${b.extras > 1 ? 's' : ''}, not off the bat` : '';
   const hit = b.runs === 6 ? 'SIX' : b.runs === 4 ? 'FOUR, a boundary' : b.runs ? `${b.runs} run${b.runs > 1 ? 's' : ''}` : 'no run';
   const result = b.isWicket ? `WICKET, ${b.batter} is out ${b.wicketType}` : extra || hit;
-  return `${b.bowler} to ${b.batter}. Result: ${result}${b.zone ? `, towards ${b.zone}` : ''}.${b.freeHit ? ' It was a free hit.' : ''} Score now ${b.score.runs}/${b.score.wickets}.`;
+  return `Bowler ${b.bowler} to batter ${b.batter}. Result: ${result}${b.zone ? `, towards ${b.zone}` : ''}.${b.freeHit ? ' It was a free hit.' : ''} Score now ${b.score.runs}/${b.score.wickets}.`;
 }
 /** Asks for a line for each ball and checks every one. Lines with a problem are never used. */
 export async function writeLines(batch: Ball[]): Promise<{ ball: Ball; text: string; problem: string | null }[]> {
