@@ -116,7 +116,7 @@ function Honesty() {
   useEffect(() => { const load = () => api<Stats>('/api/proof').then(setS, (e) => setError(e.message)); void load(); const t = setInterval(load, 10_000); return () => clearInterval(t); }, []);
   const n = (k: string) => (s?.counters[k] ?? 0).toLocaleString('en-IN');
   const rows = s && [
-    ['Balls bowled since launch', s.lastSeq.toLocaleString('en-IN')], ['AI lines published after passing the fact check', n('commentary_ai')], ['AI lines thrown away for a wrong number, name or event', n('commentary_rejected')],
+    ['Balls bowled since launch', s.lastSeq.toLocaleString('en-IN')], ['AI lines published after passing the fact check', n('commentary_ai')], ['Balls given an earlier AI line, checked again for the new ball', n('commentary_reused')], ['AI lines thrown away for a wrong number, name or event', n('commentary_rejected')],
     ['Balls that kept our built-in line because the AI was late or down', n('commentary_failed')], ['Questions answered from the scorebook', n('ask_answered')], ['Questions refused because the scorebook can’t know', n('ask_refused')], ['AI answers replaced because a number was wrong', n('ask_corrected')],
     ['Chat messages allowed', n('chat_allowed')], ['Chat messages blocked', n('chat_blocked')],
   ];

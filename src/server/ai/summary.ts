@@ -4,6 +4,7 @@ import { publish } from '../bus.ts';
 import { db, schema as t } from '../db/index.ts';
 import { cycleBalls } from '../store.ts';
 import { findInvention, numbersIn } from './check.ts';
+import { isWatched } from './commentary.ts';
 import { askJson } from './provider.ts';
 import { templateSummary } from './templates.ts';
 
@@ -13,7 +14,7 @@ Reply with JSON: "headline" (your headline) and "highlights" (a list of your thr
 
 /** Better wording from the AI, or null if it changed a fact, dropped a highlight or didn't answer. */
 export async function reword(base: ReturnType<typeof templateSummary>): Promise<typeof base | null> {
-  const r = await askJson<{ headline?: string; highlights?: string[] }>(SYSTEM, JSON.stringify({ headline: base.headline, highlights: base.highlights.map((h) => h.text) }), 9000, 700);
+  const r = await askJson<{ headline?: string; highlights?: string[] }>(SYSTEM, JSON.stringify({ headline: base.headline, highlights: base.highlights.map((h) => h.text) }), 9000, 700, true);
   const lines = r.highlights ?? [];
   const keeps = (text: unknown, from: string) => typeof text === 'string' && text.length > 8 && text.length < 220 && !findInvention(text, from) && !loses(text, from);
   if (lines.length !== 3 || !keeps(r.headline, base.headline) || !lines.every((l, i) => keeps(l, base.highlights[i].text))) return null;
@@ -22,9 +23,10 @@ export async function reword(base: ReturnType<typeof templateSummary>): Promise<
 /** True if a number in the original is missing. "24 off 29" must not become "a fine 24". */
 const loses = (text: string, from: string) => { const kept = numbersIn(text); return numbersIn(from).some((n) => !kept.includes(n)); };
 
+/** Matches run day and night, so the AI is only asked while someone is watching. */
 export async function writeSummary(matchId: string, state: MatchState, inn: InningsState) {
   const balls = (await cycleBalls(matchId, state.cycle)).filter((b) => b.innings === state.innings);
-  const base = templateSummary(inn, balls), better = await reword(base).catch(() => null);
+  const base = templateSummary(inn, balls), better = isWatched() ? await reword(base).catch(() => null) : null;
   const [row] = await db.insert(t.inningsSummaries).values({ matchId, cycle: state.cycle, innings: state.innings, team: inn.team, ...(better ?? base), source: better ? 'ai' : 'template' }).onConflictDoNothing().returning();
   if (row) await publish('event', { type: 'innings_summary', ...row, ts: row.createdAt.getTime() });
 }

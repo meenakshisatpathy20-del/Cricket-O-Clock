@@ -48,7 +48,7 @@ export const balls = pgTable('balls', {
   scoreWickets: integer('score_wickets').notNull(),
   scoreLegal: integer('score_legal').notNull(),
   commentary: text('commentary'),
-  commentarySource: text('commentary_source', { enum: ['ai', 'template'] }),
+  commentarySource: text('commentary_source', { enum: ['ai', 'reused', 'template'] }),
   createdAt: when('created_at').notNull(),
 }, (t) => [primaryKey({ columns: [t.matchId, t.seq] }), index('balls_cycle_idx').on(t.matchId, t.cycle)]);
 

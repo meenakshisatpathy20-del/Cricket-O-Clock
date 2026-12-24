@@ -2,7 +2,7 @@
 import { like, sql } from 'drizzle-orm';
 import { db, schema as t } from '../db/index.ts';
 
-export type Counter = 'commentary_ai' | 'commentary_rejected' | 'commentary_failed' | 'ask_answered' | 'ask_refused' | 'ask_corrected' | 'chat_allowed' | 'chat_blocked' | 'crash' | 'sync_ok' | 'sync_slow' | 'sync_rebuilt';
+export type Counter = 'commentary_ai' | 'commentary_reused' | 'commentary_rejected' | 'commentary_failed' | 'ask_answered' | 'ask_refused' | 'ask_corrected' | 'chat_allowed' | 'chat_blocked' | 'crash' | 'sync_ok' | 'sync_slow' | 'sync_rebuilt';
 let waiting = new Map<Counter, number>();
 export function count(name: Counter, by = 1) {
   waiting.set(name, (waiting.get(name) ?? 0) + by);

@@ -50,7 +50,10 @@ export function rolesMixed(text: string, b: BallFacts): string | null {
 }
 
 /** Commentary has stricter rules: it must also describe the right event, in the right place. */
+/** Some models type a special hyphen in "long-on", which would hide a wrong place from the check. */
+export const plainHyphens = (text: string) => text.replace(/[\u2010\u2011]/g, '-');
 export function checkCommentary(text: string, b: BallFacts, facts: string): string | null {
+  text = plainHyphens(text);
   if (text.length < 8 || text.length > 200) return 'length';
   const invented = findInvention(text, facts);
   if (invented) return invented;
@@ -58,6 +61,7 @@ export function checkCommentary(text: string, b: BallFacts, facts: string): stri
   if (says(/result:|score now|\bseq\b/i)) return 'copies our labels';
   // "Stumped for five" sounds like the batter's score, but five may be the wickets. "45 for 5" is fine.
   const alone = text.match(new RegExp(`(?<!\\d )\\bfor (\\d+|${WORDS.filter((w) => w !== 'one').join('|')})\\b`, 'i'));
+  if (!b.freeHit && says(/\bfree[- ]hit\b/i) && b.extraType !== 'noball') return 'claims a free hit';
   if (alone && numbersIn(alone[1])[0] !== String(b.runs)) return 'unclear score';
   if (!b.isWicket && says(/\bout!|\b(is out|has to go|wicket falls|takes the wicket|bowled him|caught|stumped|lbw|run out|dismissed|departs)\b/i)) return 'claims a wicket';
   if (b.isWicket && !says(/\b(out|gone|wicket|bowled|caught|catch|stumped|stumps|lbw|run out|dismissed|departs|falls)\b/i)) return 'misses the wicket';
@@ -69,7 +73,7 @@ export function checkCommentary(text: string, b: BallFacts, facts: string): stri
   if (b.extraType !== 'noball' && says(/\bno[- ]ball\b/i)) return 'claims a no-ball';
   if (!b.isWicket && b.runs < 4 && says(/\bgone\b/i)) return 'claims a wicket';
   // Match history is not in one ball's data either.
-  if (says(/\b(hat[- ]?trick|maiden|partnership|captain|debut|record|career|in a row|consecutive|back[- ]to[- ]back|personal best|off the mark|wicket-?keeper|first (runs?|ball)|new batter|last over|final over)\b/i)) return 'invents history';
+  if (says(/\b(hat[- ]?trick|maiden|partnership|captain|debut|record|career|in a row|consecutive|back[- ]to[- ]back|again|another|personal best|off the mark|wicket-?keeper|first (runs?|ball)|new batter|last over|final over)\b/i)) return 'invents history';
   // Pace, delivery and shot are not in our data, so the AI may not make them up.
   if (says(/\b(yorker|bouncer|googly|full toss|short ball|good length|slower ball|edge[sd]?|edging|cuts?|cutting|pull(?:s|ed)|hook(?:s|ed)|dr(?:ives?|ove)|sweeps?|swept|flick(?:s|ed)?|glance[sd]?|inswinger|outswinger|leg[- ]?break|off[- ]?break|doosra|reverse sweep|scoop|cover drive|straight drive|pull shot|hook shot|km\/?h|kph|mph)\b/i)) return 'invents a delivery or shot';
   const mixed = rolesMixed(text, b);

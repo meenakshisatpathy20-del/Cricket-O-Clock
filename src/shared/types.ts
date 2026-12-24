@@ -37,7 +37,8 @@ export interface Score {
   runRate: number;
 }
 
-export type CommentarySource = 'ai' | 'template';
+/** 'reused' is an earlier AI line, given this ball's names, place and score. */
+export type CommentarySource = 'ai' | 'reused' | 'template';
 
 export interface Ball extends BallFacts {
   type: 'ball';
@@ -93,7 +94,7 @@ export interface LeaderRow { rank: number; userId: string; name: string; points:
 export interface StandRow { stand: string; points: number; fans: number }
 export interface ChatMessage { id: string; matchId: string; userId: string; name: string; text: string; ts: number; shirt?: string | null }
 export interface Highlight { text: string; seqs: number[] }
-export interface InningsSummary { matchId: string; cycle: number; innings: number; team: string; headline: string; highlights: Highlight[]; source: CommentarySource; ts: number }
+export interface InningsSummary { matchId: string; cycle: number; innings: number; team: string; headline: string; highlights: Highlight[]; source: 'ai' | 'template'; ts: number }
 
 /** Everything the server can send over the WebSocket. Only real deliveries use type "ball". */
 export type ServerEvent =

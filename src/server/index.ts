@@ -10,9 +10,9 @@ import { startAlwaysLive } from './play.ts';
 import { startPush } from './push.ts';
 import { ensureMatches } from './store.ts';
 import { saveCounters } from './ai/counters.ts';
-import { setWatched } from './ai/commentary.ts';
+import { setWatched, startCommentary } from './ai/commentary.ts';
 
-const app = Fastify({ trustProxy: true, bodyLimit: 16_384 });
+const app = Fastify({ bodyLimit: 16_384 });
 app.addHook('onSend', async (_req, reply) => {
   reply.header('x-content-type-options', 'nosniff').header('referrer-policy', 'strict-origin-when-cross-origin').header('x-frame-options', 'DENY');
 });
@@ -23,6 +23,7 @@ await setUpDatabase();
 await ensureMatches();
 await Promise.all([startAuth(), startPush(), startBus()]);
 await startHub();
+await startCommentary();
 setWatched(() => viewers('demo') + viewers('practice') > 0);
 
 let webUpgrade: ((req: any, socket: any, head: any) => unknown) | null = null;

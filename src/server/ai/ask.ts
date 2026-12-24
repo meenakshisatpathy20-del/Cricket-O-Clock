@@ -15,9 +15,10 @@ Never calculate, estimate or add a number that is not written in the facts.
 Answer in one or two short, friendly sentences.
 Reply with JSON: "answerable" (true or false), "factIds" (a list of the ids in square brackets that you used) and "answer" (your sentences).`;
 
-export async function askMatch(question: string, m: MatchState, facts: Fact[]): Promise<Answer> {
+export async function askMatch(question: string, m: MatchState, facts: Fact[], preferAi = true): Promise<Answer> {
   const local = matchFacts(question, m, facts), fromFacts = (): Answer => { const evidence = local.map((f) => f.text); return { answer: evidence.join(' '), answered: true, evidence, source: 'facts' }; };
   if (UNKNOWABLE.test(question.toLowerCase())) { count('ask_refused'); return { answer: REFUSAL, answered: false, evidence: [], source: 'facts' }; }
+  if (!preferAi && local.length) { count('ask_answered'); return fromFacts(); }
   try {
     const r = await askJson<{ answerable?: boolean; factIds?: string[]; answer?: string }>(SYSTEM, `FACTS\n${facts.map((f) => `[${f.id}] ${f.text}`).join('\n')}\n\nQUESTION\n${question}`, 7000, 700);
     const used = facts.filter((f) => r.factIds?.includes(f.id));

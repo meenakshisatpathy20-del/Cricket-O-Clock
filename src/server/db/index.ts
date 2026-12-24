@@ -13,7 +13,16 @@ export const db = drizzle(pool, { schema });
 
 export async function setUpDatabase() {
   // Two servers may start together. The lock makes them run the migrations one after the other.
-  const client = await pool.connect();
+  // A database that is still waking up gets a minute to answer.
+  const giveUp = Date.now() + 60_000;
+  let client: pg.PoolClient | null = null;
+  while (!client) {
+    try { client = await pool.connect(); } catch (err) {
+      if (Date.now() > giveUp) throw err;
+      console.warn('Waiting for the database:', (err as Error).message);
+      await new Promise((r) => setTimeout(r, 2000));
+    }
+  }
   try {
     await client.query('select pg_advisory_lock(7001)');
     await migrate(drizzle(client), { migrationsFolder: './drizzle' });

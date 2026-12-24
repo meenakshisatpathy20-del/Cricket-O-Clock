@@ -45,7 +45,7 @@ export function Feed({ balls, summaries, cycle, onReplay, onIfOnly }: { balls: B
             <li key={b.seq} className={kind(b)}>
               <button onClick={() => onReplay(b)} title="Watch the sketch again">
                 <span className="text-[15px] text-muted">{ballName(b)}</span><span className={`ball justify-self-start ${kind(b)}`}>{mark(b)}</span>
-                <span><p>{b.commentary}</p>{special.has(b.seq) && <span className="text-sm font-bold text-six">★ {special.get(b.seq)}</span>}{b.commentarySource === 'ai' && <span className="ml-0 text-xs text-muted"> AI, fact-checked</span>}</span>
+                <span><p>{b.commentary}</p>{special.has(b.seq) && <span className="text-sm font-bold text-six">★ {special.get(b.seq)}</span>}{b.commentarySource && b.commentarySource !== 'template' && <span className="text-xs text-muted">{b.commentarySource === 'ai' ? 'AI, fact-checked' : 'Earlier AI line, fitted to this ball and fact-checked'}</span>}</span>
               </button>
               <button className="if-only" onClick={() => onIfOnly(b)} aria-label={`If only: change ball ${ballName(b)}`}>If only…</button>
             </li>

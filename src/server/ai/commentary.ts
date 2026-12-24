@@ -3,16 +3,17 @@ import type { Ball } from '../../shared/types.ts';
 import { config } from '../config.ts';
 import { publish } from '../bus.ts';
 import { saveCommentary } from '../store.ts';
-import { checkCommentary } from './check.ts';
+import { checkCommentary, plainHyphens } from './check.ts';
 import { count } from './counters.ts';
-import { aiStatus, askJson } from './provider.ts';
+import { loadLines, remember, reuse } from './reuse.ts';
+import { aiStatus, askJson, LimitError } from './provider.ts';
 
 const SYSTEM = `You are a warm, witty cricket commentator writing for fans who love the game.
 For each delivery write ONE line of at most 20 words, based ONLY on its data.
 Never add a number, name or place that is not in the data. Never say what kind of ball or shot it was (no "short ball", "edge", "cut", "drive"), because we don't know.
 Don't copy the words "Result" or "Score now".
 The batter hits the ball and scores the runs; the bowler never does. We don't know which fielder took a catch or a stumping, so never say who did.
-Say clearly what happened, using the exact result given. Write a full, lively sentence with the batter's name. Vary your openings. No emojis or hashtags.
+Say clearly what happened, using the exact result given. Write a full, lively sentence with the batter's name. Vary your openings. Each delivery stands alone: never say "again" or "another". No emojis or hashtags.
 Reply with JSON: an object with "lines", a list with one object per delivery holding "seq" (its number) and "text" (your sentence).`;
 
 /** The ball in plain words. Only numbers the line may use are here: over numbers and our own seq are left out, so they can't be misused. */
@@ -26,23 +27,43 @@ export function factsOf(b: Ball): string {
 export async function writeLines(batch: Ball[]): Promise<{ ball: Ball; text: string; problem: string | null }[]> {
   const reply = await askJson<{ lines?: { seq: number; text: string }[] }>(SYSTEM, batch.map((b) => `seq ${b.seq}: ${factsOf(b)}`).join('\n'), 8000, 90 * batch.length + 400, true);
   return batch.map((ball) => {
-    const text = reply.lines?.find((l) => Number(l.seq) === ball.seq)?.text;
-    return typeof text === 'string' ? { ball, text: text.trim(), problem: checkCommentary(text.trim(), ball, factsOf(ball)) } : { ball, text: '', problem: 'missing' };
+    const text = reply.lines?.find((l) => Number(l.seq) === ball.seq)?.text, line = typeof text === 'string' ? plainHyphens(text.trim()) : '';
+    return line ? { ball, text: line, problem: checkCommentary(line, ball, factsOf(ball)) } : { ball, text: '', problem: 'missing' };
   });
 }
 
 const waiting: Ball[] = [];
 let busy = false, lastAt = 0, timer: NodeJS.Timeout | undefined;
 let watched = () => true;
+export const isWatched = () => watched();
 export const setWatched = (fn: () => boolean) => { watched = fn; };
 
+/** When the requests ran out, don't make fans wait for an AI line that isn't coming. */
+let spentUntil = 0;
+
+async function send(ball: Ball, text: string, source: 'ai' | 'reused') {
+  await saveCommentary(ball.matchId, ball.seq, text, source);
+  await publish('event', { type: 'commentary_update', matchId: ball.matchId, ballSeq: ball.seq, commentary: text, source });
+}
+/** An earlier AI line if one fits this ball. If not, the built-in line it already has stays. */
+async function fallBack(ball: Ball) {
+  const text = reuse(ball);
+  if (!text) { count('commentary_failed'); return; }
+  await send(ball, text, 'reused');
+  count('commentary_reused');
+}
+const later = (ball: Ball) => void fallBack(ball).catch((err) => console.error('Reused line not saved:', err.message));
+
+export async function startCommentary() {
+  await loadLines();
+  setInterval(() => void loadLines().catch((err) => console.error('Past lines not loaded:', err.message)), 600_000).unref();
+}
+
 export function queueCommentary(ball: Ball) {
-  // With nobody watching, the built-in line is enough. It would cost more than the hosting to have AI talk to an empty ground.
-  if (!watched()) return;
-  if (aiStatus() !== 'on') { if (aiStatus() === 'paused') count('commentary_failed'); return; }
+  // With nobody watching, a new line would cost money to talk to an empty ground. A reused one is free.
+  if (!watched() || aiStatus() !== 'on' || Date.now() < spentUntil) return later(ball);
   waiting.push(ball);
-  // If the AI falls far behind, old balls keep their built-in line.
-  if (waiting.length > 12) { waiting.shift(); count('commentary_failed'); }
+  if (waiting.length > 12) later(waiting.shift()!);
   void work();
 }
 
@@ -55,12 +76,15 @@ async function work(): Promise<void> {
   const batch = waiting.splice(0, 6);
   try {
     for (const { ball, text, problem } of await writeLines(batch)) {
-      if (problem) { count('commentary_rejected'); continue; }
-      await saveCommentary(ball.matchId, ball.seq, text, 'ai');
-      await publish('event', { type: 'commentary_update', matchId: ball.matchId, ballSeq: ball.seq, commentary: text, source: 'ai' });
+      if (problem) { count('commentary_rejected'); later(ball); continue; }
+      await send(ball, text, 'ai');
+      remember(ball, text);
       count('commentary_ai');
     }
-  } catch { count('commentary_failed', batch.length); } finally {
+  } catch (err) {
+    if (err instanceof LimitError) { spentUntil = Date.now() + 60_000; batch.push(...waiting.splice(0)); }
+    batch.forEach(later);
+  } finally {
     busy = false;
     if (waiting.length) void work();
   }
