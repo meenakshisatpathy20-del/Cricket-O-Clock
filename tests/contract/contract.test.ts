@@ -21,7 +21,7 @@ const fakeAi = createServer(async (req, res) => {
   let out: unknown = {};
   if (system.includes('commentator')) {
     await sleep(2000);
-    out = { lines: user.split('\n').map((l: string) => { const b = JSON.parse(l); return { seq: b.seq, text: b.wicket ? `Out! ${b.batter} has to go.` : b.seq % 5 === 0 ? `${b.batter} brings up 99 in style.` : `${b.bowler} to ${b.batter}, and the crowd leans in.` }; }) };
+    out = { lines: user.split('\n').map((l: string) => { const [, n, bowler, batter, result] = l.match(/^seq (\d+): (.+?) to (.+?)\. Result: (.*)/)!; const seq = Number(n); return { seq, text: result.startsWith('WICKET') ? `Out! ${batter} has to go.` : seq % 5 === 0 ? `${batter} brings up 99 in style.` : `${bowler} to ${batter}: ${result.split(/[.,]/)[0].toLowerCase()}.` }; }) };
   } else if (system.includes('moderate')) out = { block: user.includes('sneaky insult') };
   else if (system.includes('Rewrite')) { const s = JSON.parse(user); out = { headline: `What an innings! ${s.headline}`, highlights: s.highlights }; }
   else if (system.includes('answer questions')) {
@@ -68,6 +68,12 @@ describe('M1 accounts and roles', () => {
     const r = await call(A, '/api/auth/signup', { body: { email: `sly${Date.now()}@example.com`, password: 'secret-pass', name: 'Sly', role: 'admin' } });
     expect(r.body.user.role).toBe('fan');
     expect((await call(A, '/api/matches/practice/simulate', { token: r.body.token, body: {} })).status).toBe(403);
+  });
+  it('refuses a fan before it looks at the body, and refuses abusive names', async () => {
+    const f = await newFan(A);
+    const r = await fetch(`${A}/api/matches/demo/simulate`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${f.token}` } });
+    expect(r.status).toBe(403);
+    expect((await call(A, '/api/auth/signup', { body: { email: `rude${Date.now()}@example.com`, password: 'secret-pass', name: 'fuck you' } })).status).toBe(400);
   });
   it('rejects bad input, repeats and wrong passwords', async () => {
     const f = await newFan(A);
@@ -133,6 +139,19 @@ describe('M2 and M3 live feed', () => {
     }));
     bowling = false; await bowler;
     expect(bad).toEqual([]);
+  });
+  it('gives a fan who is one ball ahead of this server the next ball, not the whole match again', async () => {
+    // Save a ball without telling either server, exactly as if the message were still on its way.
+    process.env.DATABASE_URL = DB;
+    const { bowl } = await import('../../src/server/store.ts'), { pool } = await import('../../src/server/db/index.ts');
+    for (let i = 0; i < 5; i++) {
+      const { ball } = (await bowl('practice'))!;
+      const c = await Client.open(i % 2 ? A : B, 'practice', ball.seq);
+      const welcome = await until('welcome', () => c.of('welcome')[0]);
+      expect([welcome.reset, welcome.replaying, welcome.lastSeq]).toEqual([false, 0, ball.seq]);
+      c.close();
+    }
+    await pool.end();
   });
   it('starts a fan again when their number is from the future', async () => {
     const c = await Client.open(A, 'demo', 99_999_999);
@@ -238,6 +257,32 @@ describe('M5 chat', () => {
   });
 });
 
+describe('Virtual seats', () => {
+  it('gives a seat to exactly one of 20 fans, on two servers, and tells everyone', async () => {
+    const watcher = await Client.open(B, 'demo'), fans = await Promise.all(Array.from({ length: 20 }, (_, i) => newFan(A, `Seat ${i}`)));
+    const tries = await Promise.all(fans.map((f, i) => call(i % 2 ? A : B, '/api/matches/demo/seats', { token: f.token, body: { seat: 'C2-5' } })));
+    expect(tries.filter((r) => r.status === 201)).toHaveLength(1);
+    expect(tries.filter((r) => r.status === 409)).toHaveLength(19);
+    const winner = fans[tries.findIndex((r) => r.status === 201)];
+    await until('the seat message', () => watcher.of('seat').some((e) => e.seat === 'C2-5' && e.userId === winner.id));
+    watcher.close();
+    expect((await call(A, '/api/matches/demo/seats', { token: winner.token, body: { seat: 'D1-1' } })).status).toBe(201);
+    const { seats } = (await call(B, '/api/matches/demo/seats')).body;
+    expect(seats.filter((s: any) => s.userId === winner.id).map((s: any) => s.seat)).toEqual(['D1-1']);
+    expect(seats.some((s: any) => s.seat === 'C2-5')).toBe(false);
+  });
+  it('lets pairs of fans swap at the same moment without getting stuck, and refuses bad requests', async () => {
+    const [x, y] = await Promise.all([newFan(A), newFan(A)]);
+    const sit = (f: { token: string }, seat: string, base = A) => call(base, '/api/matches/demo/seats', { token: f.token, body: { seat } });
+    await sit(x, 'E1-1'); await sit(y, 'E1-2');
+    const r = await Promise.all([sit(x, 'E1-2'), sit(y, 'E1-1', B), sit(x, 'E1-3'), sit(y, 'E1-4', B)]);
+    expect(r.every((z) => z.status === 201 || z.status === 409)).toBe(true);
+    const { seats } = (await call(A, '/api/matches/demo/seats')).body;
+    for (const f of [x, y]) expect(seats.filter((s: any) => s.userId === f.id)).toHaveLength(1);
+    expect((await sit(x, 'Z9-9')).status).toBe(400);
+    expect((await call(A, '/api/matches/demo/seats', { body: { seat: 'A1-1' } })).status).toBe(401);
+  });
+});
 describe('M6 AI', () => {
   it('sends AI commentary after the ball and rejects invented numbers', async () => {
     const c = await Client.open(A, 'demo');

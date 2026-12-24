@@ -79,6 +79,14 @@ export const chatMessages = pgTable('chat_messages', {
   createdAt: when('created_at').notNull().defaultNow(),
 }, (t) => [index('chat_recent_idx').on(t.matchId, t.createdAt)]);
 
+/** Free virtual seats. The two unique rules mean one fan per seat and one seat per fan, whatever the code does. */
+export const seats = pgTable('seats', {
+  matchId: text('match_id').notNull().references(() => matches.id),
+  seat: text('seat').notNull(),
+  userId: uuid('user_id').notNull().references(() => users.id),
+  takenAt: when('taken_at').notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.matchId, t.seat] }), unique('one_seat_per_fan').on(t.matchId, t.userId)]);
+
 export const inningsSummaries = pgTable('innings_summaries', {
   matchId: text('match_id').notNull().references(() => matches.id),
   cycle: integer('cycle').notNull(),

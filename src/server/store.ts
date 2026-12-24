@@ -1,5 +1,5 @@
 // Everything that changes a match goes through here, one database transaction at a time.
-import { and, asc, desc, eq, gt, lt, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, lt, or, sql } from 'drizzle-orm';
 import { applyBall, bucketOf, currentInnings, isLegal, newMatch, prepare, replay, runRate, scoreOf, toOvers } from '../engine/rules.ts';
 import { nextBall, type Outcome } from '../engine/simulator.ts';
 import { openOver } from '../engine/predictions.ts';
@@ -130,12 +130,30 @@ export async function recentChat(matchId: string): Promise<ChatMessage[]> {
   return rows.reverse().map(({ m, name }) => ({ id: m.id, matchId, userId: m.userId, name, text: m.text, ts: m.createdAt.getTime() }));
 }
 
+const SEAT_HELD_MS = 24 * 3_600_000;
+/** Takes a seat and gives up the fan's old one. Returns false, changing nothing, if someone else has it. */
+export async function takeSeat(matchId: string, userId: string, seat: string): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    // One booking at a time per ground. Without this, two fans swapping seats could each wait for the other forever.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`seats:${matchId}`}))`);
+    const [holder] = await tx.select().from(t.seats).where(and(eq(t.seats.matchId, matchId), eq(t.seats.seat, seat)));
+    if (holder && holder.userId !== userId && Date.now() - holder.takenAt.getTime() < SEAT_HELD_MS) return false;
+    await tx.delete(t.seats).where(and(eq(t.seats.matchId, matchId), or(eq(t.seats.seat, seat), eq(t.seats.userId, userId))));
+    await tx.insert(t.seats).values({ matchId, seat, userId });
+    return true;
+  });
+}
+export const seatsTaken = (matchId: string) =>
+  db.select({ seat: t.seats.seat, userId: t.seats.userId, name: t.users.name }).from(t.seats).innerJoin(t.users, eq(t.users.id, t.seats.userId))
+    .where(and(eq(t.seats.matchId, matchId), gt(t.seats.takenAt, new Date(Date.now() - SEAT_HELD_MS))));
+
 export const saveCommentary = (matchId: string, seq: number, commentary: string, source: CommentarySource) =>
   db.update(t.balls).set({ commentary, commentarySource: source }).where(and(eq(t.balls.matchId, matchId), eq(t.balls.seq, seq)));
 
 export const recentResults = (matchId: string) => db.select().from(t.matchResults).where(eq(t.matchResults.matchId, matchId)).orderBy(desc(t.matchResults.cycle)).limit(5);
-export const summaries = (matchId: string, cycle: number) =>
-  db.select().from(t.inningsSummaries).where(and(eq(t.inningsSummaries.matchId, matchId), eq(t.inningsSummaries.cycle, cycle))).orderBy(asc(t.inningsSummaries.innings));
+/** The latest two innings summaries, which may belong to the match that has just finished. */
+export const summaries = (matchId: string) =>
+  db.select().from(t.inningsSummaries).where(eq(t.inningsSummaries.matchId, matchId)).orderBy(desc(t.inningsSummaries.cycle), desc(t.inningsSummaries.innings)).limit(2);
 
 /** Rebuilds the current match from its stored balls and compares it with the live score. */
 export async function verify(matchId: string) {

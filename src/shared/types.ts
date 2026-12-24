@@ -99,5 +99,6 @@ export type ServerEvent =
   | { type: 'commentary_update'; matchId: string; ballSeq: number; commentary: string; source: CommentarySource }
   | ({ type: 'chat' } & ChatMessage)
   | { type: 'leaderboard'; matchId: string; leaderboard: LeaderRow[]; settled: { cycle: number; innings: number; over: number; runs: number; bucket: Bucket } | null }
+  | { type: 'seat'; matchId: string; seat: string; userId: string; name: string }
   | ({ type: 'innings_summary' } & InningsSummary)
   | { type: 'votes'; matchId: string; cycle: number; innings: number; over: number; votes: Record<Bucket, number> };

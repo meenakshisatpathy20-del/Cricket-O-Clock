@@ -6,6 +6,7 @@ import { matchPulse, winChance } from '../engine/insight.ts';
 import { currentInnings, runRate, scoreOf } from '../engine/rules.ts';
 import { OUTCOMES } from '../engine/simulator.ts';
 import { BUCKETS } from '../shared/types.ts';
+import { parseSeat } from '../shared/seats.ts';
 import { TEAMS } from '../shared/teams.ts';
 import { askMatch } from './ai/ask.ts';
 import { counters } from './ai/counters.ts';
@@ -19,14 +20,15 @@ import { room, viewers } from './hub.ts';
 import { waitTime } from './limits.ts';
 import { simulate } from './play.ts';
 import { isPushAddress, pushKey, removePush, savePush } from './push.ts';
-import { ballsAfter, cycleBalls, getMatch, leaderboard, MATCHES, myPredictions, recentChat, recentResults, saveChat, savePrediction, summaries, verify, votesFor } from './store.ts';
+import { ballsAfter, cycleBalls, getMatch, leaderboard, MATCHES, myPredictions, recentChat, recentResults, saveChat, savePrediction, seatsTaken, summaries, takeSeat, verify, votesFor } from './store.ts';
 
 const email = z.string().trim().toLowerCase().pipe(z.email('Enter a valid email address').max(200));
-const signupBody = z.object({ email, password: z.string().min(6, 'Password needs at least 6 characters').max(200), name: z.string().trim().min(1, 'Enter your name').max(40) });
+const signupBody = z.object({ email, password: z.string().min(6, 'Password needs at least 6 characters').max(200), name: z.string().trim().min(1, 'Enter your name').max(40).refine((n) => !locallyAbusive(n), 'Please choose a friendlier name') });
 const loginBody = z.object({ email, password: z.string().min(1).max(200) });
 const predictionBody = z.object({ innings: z.union([z.literal(1), z.literal(2)]), over: z.number().int().min(1), bucket: z.enum(BUCKETS) });
 const chatBody = z.object({ text: z.string().trim().min(1, 'Write a message first').max(280, 'Keep it under 280 characters') });
 const askBody = z.object({ question: z.string().trim().min(2, 'Ask a question first').max(300, 'Keep it under 300 characters') });
+const seatBody = z.object({ seat: z.string().refine((s) => parseSeat(s) !== null, 'No such seat') });
 const simulateBody = z.object({ outcome: z.enum([...OUTCOMES, 'end-innings']).optional(), count: z.number().int().min(1).max(130).default(1) });
 const pushBody = z.object({ endpoint: z.string().max(1000).refine(isPushAddress, 'Unknown push service'), keys: z.object({ p256dh: z.string().max(200), auth: z.string().max(100) }) });
 const sinceQuery = z.object({ since: z.coerce.number().int().min(0).default(0) });
@@ -34,6 +36,11 @@ const sinceQuery = z.object({ since: z.coerce.number().int().min(0).default(0) }
 const matchId = (req: FastifyRequest) => (req.params as { id: string }).id;
 
 export function addApi(app: FastifyInstance) {
+  // An empty JSON body counts as {}, so a visitor without rights gets 401 or 403 instead of a complaint about the body.
+  const parseJson = app.getDefaultJsonParser('error', 'error');
+  app.removeContentTypeParser('application/json');
+  app.addContentTypeParser('application/json', { parseAs: 'string' }, (req, body, done) => (body === '' ? done(null, {}) : parseJson(req, body as string, done)));
+
   app.setErrorHandler((err: any, _req, reply) => {
     if (err instanceof z.ZodError) return reply.code(400).send({ error: err.issues[0].message, field: err.issues[0].path.join('.') || undefined });
     const code = err.statusCode && err.statusCode < 500 ? err.statusCode : 500;
@@ -77,7 +84,7 @@ export function addApi(app: FastifyInstance) {
   app.get('/api/matches', async () => ({ matches: MATCHES.map((m) => summary(m.id)) }));
   app.get('/api/matches/:id', open, async (req) => {
     const id = matchId(req), s = room(id)!.state;
-    const [sums, results] = await Promise.all([summaries(id, s.cycle), recentResults(id)]);
+    const [sums, results] = await Promise.all([summaries(id), recentResults(id)]);
     return { match: summary(id), state: s, summaries: sums, results };
   });
 
@@ -105,11 +112,21 @@ export function addApi(app: FastifyInstance) {
     const { text } = chatBody.parse(req.body);
     const wait = await waitTime(`chat:${matchId(req)}:${req.user.id}`, 5, 10_000);
     if (wait > 0) return tooMany(reply, wait, 'You can send 5 messages every 10 seconds');
-    // The name is shown beside the message, so it is checked too.
-    if (await isAbusive(text) || await isAbusive(req.user.name)) return reply.code(422).send({ error: 'Message blocked by moderation' });
+    if (await isAbusive(text)) return reply.code(422).send({ error: 'Message blocked by moderation' });
     const message = await saveChat(matchId(req), req.user.id, req.user.name, text);
     await publish('event', { type: 'chat', ...message });
     return reply.code(201).send({ message });
+  });
+
+  // Free virtual seats: no payment, no real ticket.
+  app.get('/api/matches/:id/seats', open, async (req) => ({ seats: await seatsTaken(matchId(req)) }));
+  app.post('/api/matches/:id/seats', fan, async (req, reply) => {
+    const { seat } = seatBody.parse(req.body), id = matchId(req);
+    const wait = await waitTime(`seat:${req.user.id}`, 10, 60_000);
+    if (wait > 0) return tooMany(reply, wait, 'You are moving seats a lot. Try again in a minute.');
+    if (!await takeSeat(id, req.user.id, seat)) return reply.code(409).send({ error: 'Someone just took that seat. Pick another.' });
+    await publish('event', { type: 'seat', matchId: id, seat, userId: req.user.id, name: req.user.name });
+    return reply.code(201).send({ seat });
   });
 
   app.post('/api/matches/:id/ask', open, async (req, reply) => {

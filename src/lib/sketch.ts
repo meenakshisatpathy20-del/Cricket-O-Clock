@@ -38,6 +38,8 @@ export class Sketch {
   private lastDraw = 0;
   private lastWobble = 0;
   private wobble = 0;
+  private next: [string, string] | null = null;
+  private winner = '';
   private stroke = 0;
   private visible = true;
   private ink = '#e8eefc';
@@ -59,14 +61,20 @@ export class Sketch {
     void document.fonts.load('700 40px Kalam').then(wake);
   }
   destroy() { this.cleanUp.forEach((fn) => fn()); }
-  setTeams(batting: string, bowling: string) { this.batting = TEAMS[batting]; this.bowling = TEAMS[bowling]; this.redraw(); }
+  /** A win keeps the stage for its full length, so the next match's shirts wait until the party is over. */
+  setTeams(batting: string, bowling: string) { this.next = [batting, bowling]; if (!this.partying()) this.changeShirts(); this.redraw(); }
+  private changeShirts() { if (this.next) { this.batting = TEAMS[this.next[0]]; this.bowling = TEAMS[this.next[1]]; this.next = null; } }
+  private partying() { return this.action?.what === 'win' && performance.now() - this.action.start < this.action.length; }
 
   /** A new ball replaces the old celebration, so the picture never falls behind the match. */
   play(ball: Ball) {
+    if (this.partying()) return;
+    this.changeShirts();
     this.action = { ...momentOf(ball), how: ball.wicketType ?? '', runs: ball.runs + ball.extras, start: performance.now(), length: 1450 };
     this.redraw();
   }
   win(team: string) {
+    this.winner = team;
     this.action = { what: 'win', text: `${TEAMS[team].name.toUpperCase()} WIN!`, how: '', runs: 0, start: performance.now(), length: 4600 };
     this.redraw();
   }
@@ -140,7 +148,7 @@ export class Sketch {
     const { g, width: W } = this;
     this.stroke = 0;
     let a = this.action;
-    if (a && !this.still && now - a.start > a.length) a = this.action = null;
+    if (a && now - a.start > a.length && (!this.still || a.what === 'win')) { a = this.action = null; this.changeShirts(); }
     // With motion turned off, show one finished frame of the moment instead.
     const ms = a ? (this.still ? a.length * 0.72 : now - a.start) : 0;
     const after = clamp((ms - 650) / 800);
@@ -190,14 +198,14 @@ export class Sketch {
   private umpire(now: number, light: boolean, what: Moment | null) {
     const down: Pair = [-10, -5];
     const signals: Partial<Record<Moment, [Pair, Pair]>> = {
-      six: [[158, 172], [-158, -172]], win: [[158, 172], [-158, -172]], four: [[75 + Math.sin(now / 90) * 35, 80], down],
+      six: [[158, 172], [-158, -172]], four: [[75 + Math.sin(now / 90) * 35, 80], down],
       wide: [[90, 90], [-90, -90]], noball: [[90, 90], down], wicket: [[165, 180], down],
     };
     const [frontArm, backArm] = (what && signals[what]) || [[12, 5] as Pair, [-12, -5] as Pair];
     this.person({ x: this.width * 0.55, y: GROUND - 8, size: 0.86, shirt: light ? '#f8fafc' : '#e2e8f0', trousers: '#334155', hat: '#f8fafc', wideHat: true, skin: '#8d5a3b', frontArm, backArm, ...STAND });
   }
   private bowler(ms: number, what: Moment | null, t: number): number {
-    const W = this.width, bowling = ms > 0 && ms < 520, happy = what === 'wicket', sad = what === 'six' || what === 'four';
+    const W = this.width, bowling = ms > 0 && ms < 520, happy = what === 'wicket' || (what === 'win' && this.winner === this.bowling.code), sad = what === 'six' || what === 'four';
     const x = ms > 0 ? mix(W - 30, W * 0.72, ms / 350) : W - 44, swing = mix(-60, 250, (ms - 180) / 300);
     this.person({
       x: x - (happy ? 20 * t : 0), y: GROUND - (happy ? Math.abs(Math.sin(t * 9)) * 20 : 0), facing: -1, shirt: this.bowling.accent, lean: bowling ? 14 : 0,
@@ -219,8 +227,9 @@ export class Sketch {
       for (let i = 0; i < 3; i++) this.circle(pose.x - 16 - i * 9, GROUND - 3 - i * 2, 3 - i * 0.6, null, this.ink, 1.3);
       this.g.globalAlpha = 1;
     }
-    if (what === 'six' || what === 'win') Object.assign(pose, { lean: 0, frontArm: [165, 175], backArm: [-150, -170], bat: 180, y: GROUND - (what === 'win' ? Math.abs(Math.sin(now / 170)) * 16 : 0), ...STAND });
-    if (what === 'wicket' && t > 0.3) Object.assign(pose, { lean: 26, frontArm: [20, 10], backArm: [10, 5], bat: 12, ...STAND });
+    const lost = what === 'win' && this.winner !== this.batting.code;
+    if (what === 'six' || (what === 'win' && !lost)) Object.assign(pose, { lean: 0, frontArm: [165, 175], backArm: [-150, -170], bat: 180, y: GROUND - (what === 'win' ? Math.abs(Math.sin(now / 170)) * 16 : 0), ...STAND });
+    if ((what === 'wicket' || lost) && t > 0.3) Object.assign(pose, { lean: 26, frontArm: [20, 10], backArm: [10, 5], bat: 12, ...STAND });
     this.person(pose);
   }
   private ball(ms: number, a: Action, t: number, bowlerX: number) {
@@ -251,7 +260,7 @@ export class Sketch {
   }
   private trophy(now: number) {
     const { g, width: W } = this, gold = this.css('--six'), x = W * 0.4, y = 96;
-    for (let i = 0; i < 46; i++) { g.fillStyle = this.batting.stripes[i % 3]; g.save(); g.translate(((i * 61) % W) + Math.sin(now / 300 + i) * 8, ((now / 9 + i * 37) % (HEIGHT + 20)) - 10); g.rotate(now / 250 + i); g.fillRect(-3, -2, 7, 4); g.restore(); }
+    for (let i = 0; i < 46; i++) { g.fillStyle = TEAMS[this.winner].stripes[i % 3]; g.save(); g.translate(((i * 61) % W) + Math.sin(now / 300 + i) * 8, ((now / 9 + i * 37) % (HEIGHT + 20)) - 10); g.rotate(now / 250 + i); g.fillRect(-3, -2, 7, 4); g.restore(); }
     this.circle(x, y, 17, gold); g.fillStyle = gold; g.fillRect(x - 17, y - 20, 34, 18);
     this.line([[x - 18, y - 20], [x + 18, y - 20]], 3, this.ink);
     for (const s of [-1, 1]) this.line([[x + 17 * s, y - 14], [x + 28 * s, y - 10], [x + 15 * s, y + 4]], 2.4, this.ink);
@@ -262,7 +271,7 @@ export class Sketch {
     const pop = this.still ? 1 : t < 0.18 ? mix(0.3, 1.18, t / 0.18) : mix(1.18, 1, (t - 0.18) / 0.12);
     const write = (text: string, y: number, size: number, color: string) => { g.font = `700 ${size}px Kalam`; g.lineWidth = size / 4.5; g.strokeStyle = this.css('--bg'); g.strokeText(text, 0, y); g.fillStyle = color; g.fillText(text, 0, y); };
     g.save(); g.translate(W / 2, win ? 52 : 56); g.rotate(-0.05); g.scale(pop, pop); g.textAlign = 'center'; g.lineJoin = 'round';
-    write(a.text, 0, Math.min(win ? 38 : loud ? 44 : 30, W / 9.5), this.css(look.color));
+    write(a.text, 0, Math.min(win ? 38 : loud ? 44 : 30, (W - 70) / (a.text.length * 0.56)), this.css(look.color));
     if (a.how) write(a.how, 21, 18, this.css('--text'));
     g.restore();
     g.font = '20px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji"'; g.textAlign = 'center';

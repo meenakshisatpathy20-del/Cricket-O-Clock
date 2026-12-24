@@ -2,6 +2,7 @@
 // same rules engine the server uses, so what a fan sees is always built from real deliveries.
 import { applyBall, newMatch } from '../engine/rules.ts';
 import type { Ball, ChatMessage, InningsSummary, LeaderRow, MatchState, ServerEvent } from '../shared/types.ts';
+import type { Seat } from '../shared/seats.ts';
 import { api } from './api.ts';
 
 export type Status = 'loading' | 'live' | 'syncing' | 'reconnecting' | 'offline' | 'error';
@@ -18,6 +19,7 @@ export interface View {
   results: PastResult[];
   board: LeaderRow[] | null;
   chat: ChatMessage[] | null;
+  seats: Seat[];
   votes: Votes | null;
   settled: Settled;
   missed: { balls: number; runs: number; wickets: number } | null;
@@ -25,7 +27,7 @@ export interface View {
 }
 interface Welcome { type: 'welcome'; now: number; streamId: string; lastSeq: number; replaying: number; reset: boolean; truncated: boolean }
 
-const EMPTY: View = { status: 'loading', state: null, balls: [], fresh: 0, summaries: [], results: [], board: null, chat: null, votes: null, settled: null, missed: null, savedAt: null };
+const EMPTY: View = { status: 'loading', state: null, balls: [], fresh: 0, summaries: [], results: [], board: null, chat: null, seats: [], votes: null, settled: null, missed: null, savedAt: null };
 
 export class MatchFeed {
   view: View = EMPTY;
@@ -97,10 +99,11 @@ export class MatchFeed {
     socket.onclose = () => { if (socket === this.socket) this.lost(); };
   }
   private async loadSide() {
-    const [board, chat] = await Promise.allSettled([
-      api<{ leaderboard: LeaderRow[] }>(`/api/matches/${this.matchId}/leaderboard`), api<{ messages: ChatMessage[] }>(`/api/matches/${this.matchId}/chat`)]);
+    const [board, chat, seats] = await Promise.allSettled([
+      api<{ leaderboard: LeaderRow[] }>(`/api/matches/${this.matchId}/leaderboard`), api<{ messages: ChatMessage[] }>(`/api/matches/${this.matchId}/chat`), api<{ seats: Seat[] }>(`/api/matches/${this.matchId}/seats`)]);
     if (board.status === 'fulfilled') this.set({ board: board.value.leaderboard });
     if (chat.status === 'fulfilled') this.set({ chat: chat.value.messages });
+    if (seats.status === 'fulfilled') this.set({ seats: seats.value.seats });
   }
   private begin(server: MatchState) {
     this.queue = [];
@@ -179,7 +182,6 @@ export class MatchFeed {
         if (e.seq !== v.state.seq + 1) return this.startOver();
         try { v.state = applyBall(v.state, e); } catch { return this.startOver(); }
         newBalls.push(e);
-        if (e.innings === 1 && e.over === 1 && e.seq === v.state.startSeq + 1) v.summaries = [];
         if (this.view.missed && replaying) v.missed = { balls: v.missed!.balls + 1, runs: v.missed!.runs + e.totalRuns, wickets: v.missed!.wickets + (e.isWicket ? 1 : 0) };
       } else if (e.type === 'commentary_update') {
         const line = { commentary: e.commentary, commentarySource: e.source };
@@ -187,8 +189,9 @@ export class MatchFeed {
         if (i >= 0) newBalls[i] = { ...newBalls[i], ...line }; else v.balls = v.balls.map((b) => (b.seq === e.ballSeq ? { ...b, ...line } : b));
       } else if (e.type === 'chat') { if (!v.chat?.some((m) => m.id === e.id)) v.chat = [...(v.chat ?? []), e].slice(-100);
       } else if (e.type === 'leaderboard') { v.board = e.leaderboard; v.settled = e.settled;
-      } else if (e.type === 'votes') v.votes = e;
-      else if (e.type === 'innings_summary') v.summaries = [...v.summaries.filter((s) => s.innings !== e.innings || s.cycle !== e.cycle), e];
+      } else if (e.type === 'seat') v.seats = [...v.seats.filter((s) => s.seat !== e.seat && s.userId !== e.userId), { seat: e.seat, userId: e.userId, name: e.name }];
+      else if (e.type === 'votes') v.votes = e;
+      else if (e.type === 'innings_summary') v.summaries = [e, ...v.summaries.filter((s) => s.innings !== e.innings || s.cycle !== e.cycle)].slice(0, 2);
     }
     if (newBalls.length) {
       v.balls = [...v.balls, ...newBalls].slice(-320);
