@@ -18,6 +18,9 @@
 | Offline predictions are sent later, and judged by the server when they arrive | Accepting the phone's clock | A phone's clock can be changed, so a fan could predict an over after seeing it |
 | Every message has an id made on the phone | Sending again and hoping | If the reply was lost but the message arrived, the retry returns the first message instead of posting twice |
 | Commentary has its own share of the AI budget | One shared limit | A busy match could use up the requests that Ask and chat checks need |
+| Badges are worked out when asked for | A table of badges won | One source of truth. A stored badge could disagree with the points |
+| Phone storage is not encrypted | Encrypting it | The key would have to sit on the same phone, so it would only look safer. We keep little there, never a password, and logging out deletes unsent messages |
+| Browsers report after a random wait of up to 20 seconds, and totals are saved once a second | Reporting at once | After an outage everyone comes back together. The reports must not become the next outage |
 | argon2 in native code | A JavaScript password library | 50 sign-ups at once must not pause the live feed |
 | Login limit counts wrong passwords only | A limit per network address | 50 fans may share one office address |
 | No default admin password | `admin123` | This repository is public |
@@ -36,6 +39,10 @@
 10. **A late prediction could land in the wrong match.** "Innings 1, over 9" written offline would have fitted the next match too. The browser now also sends which match it meant.
 11. **A free AI plan would have run out in minutes.** We checked the provider's limits before launch: 100 requests a day. AI now writes only while someone is watching.
 12. **Offline needed two visits.** Files loaded before the service worker started weren't saved. It now saves them itself on the first visit.
+
+13. **Ask refused "Runs in last 3 overs?"**, a question a fan would naturally ask. It is now answered from finished overs, and it is in the accuracy test.
+14. **The page jumped while loading on a slow phone.** The grey placeholder was 13 pixels shorter than the real scoreboard.
+15. **The AI swapped the batter and the bowler.** The first run on Groq wrote "Vivaan Nairo hits a four off Lachie Boydon", when Nairo was bowling. Every name and number was in the data, so our check let it through; 3 of 14 lines had this mistake. The AI is now told who is batting and who is bowling, and the check refuses a line that swaps them or credits the bowler with a catch. Those real lines are now tests.
 
 ## Where AI helped
 

@@ -29,6 +29,8 @@ The match is simulated, runs all day and never ends. Countries are real, players
 
 **Battle of the stands.** Fans who sit in the same stand add their prediction points together, starting fresh every match. Share a link and a friend lands in your stand.
 
+**Vote, badges and your own shirt.** Fans choose the player of the match. Badges and levels are worked out from settled predictions each time, so they can't be faked or disagree with the points.
+
 | Common complaint about cricket apps | What we did |
 |---|---|
 | Ads during the big moment | No ads |
@@ -76,6 +78,7 @@ It works without an AI key: every ball gets a built-in line, and Ask answers fro
 | What was done offline, and sending it later | `src/lib/outbox.ts` |
 | The hand-drawn match | `src/lib/sketch.ts` |
 | Replaying a match with one ball changed | `src/engine/ifonly.ts` |
+| Badges and levels, and the player shortlist | `src/engine/badges.ts`, `src/engine/impact.ts` |
 | Seats, and the view from one | `src/shared/seats.ts`, `src/lib/seatview.ts` |
 
 **The four promises, and the code that keeps them**
@@ -100,6 +103,9 @@ The contract from the brief, plus a few extras. Errors look like `{ "error": "..
 | `GET /api/matches/:id/leaderboard` | Points, streak, accuracy. Doesn't reset between matches |
 | `POST /api/matches/:id/chat` | 429 after 5 in 10 seconds, 422 for abuse. Optional `id` (a UUID) makes a retry safe |
 | `GET`, `POST /api/matches/:id/seats` | `{seat: "C2-5"}`. 409 if taken. One seat per fan, held for 24 hours |
+| `GET`, `POST /api/matches/:id/player-votes` | `{player, cycle}`. One changeable vote per fan. 409 once the match ends |
+| `GET /api/matches/:id/me` | Your points, level and badges. `POST /api/auth/me` `{shirt: "IND-18"}` changes your shirt |
+| `POST /api/report` | Browsers report crashes and catch-ups. Only an admin can read the text, at `GET /api/crashes` |
 | `POST /api/matches/:id/ask` | `{answer, answered, evidence, source}` |
 | `POST /api/matches/:id/simulate` | Admin only. `{outcome, count}`, for example `{"outcome":"6"}` |
 | `GET /api/matches/:id/verify` | Rebuilds the score from stored balls and compares |
@@ -115,11 +121,21 @@ Choices where the brief was open: "3 for the next one" means the bucket beside t
 | `BASE_URL=... npm run test:load` | Many fans, a fifth cut off and returned, every ball counted |
 | `BASE_URL=... npm run eval` | Ask accuracy, including trick questions |
 | `npm run eval:ai` | A real AI model in all four jobs. Set the `AI_` values first |
+| `node tests/browser.cjs <address>` | A real browser through lost signal, an expired login and a phone clock five hours wrong (needs Playwright) |
 | `node tests/a11y.cjs <address>` | WCAG A and AA checks on every screen, both themes (needs Playwright) |
 
 Measured on one development machine, so without internet delay: 1,000 fans with 200 cut off, 5,000 deliveries, none missed or repeated, slowest 25 ms.
 
-Real AI, tested with a small open model (Qwen 2.5, 3B) running on that same machine: Ask got 14 of 14 test questions right, chat moderation blocked 8 of 8 insults the word rules had missed but also 3 of 12 normal messages, and 9 of 15 commentary lines passed the checks (the rest kept the built-in line). Run `npm run eval:ai` to measure your own model.
+Real AI, tested on Groq with GPT-OSS 20B (about a third of a second per request):
+
+- **Ask:** all 14 answers were right. The test marked one down because the AI pointed to a different, also correct, fact.
+- **Commentary:** 14 of 15 lines passed the checks. The other kept its built-in line.
+- **Chat:** blocked all 8 insults that the word rules had missed, but also 2 of 12 normal messages. After a change to the instructions, it got 10 of 12 other phrases right, blocking all 5 insults and 2 of 7 friendly boasts and complaints.
+- **Innings summaries:** 2 of 2 used.
+
+These are small tests. Run `npm run eval:ai` to measure your own model; `AI_PER_MINUTE=8` keeps it inside a free plan.
+
+On a simulated slow phone and connection, the score appears in about 2.7 seconds and the page doesn't jump while loading (layout shift under 0.02).
 
 ## Known limits
 
@@ -134,4 +150,7 @@ Real AI, tested with a small open model (Qwen 2.5, 3B) running on that same mach
 - After more than an hour away, a fan gets the current match in full, not every ball in between.
 - Balls and chat are deleted after 14 days to keep the database small. Points and results stay.
 
-See [DECISIONS.md](DECISIONS.md) for why it is built this way, what broke, and where AI was and wasn't used.
+- A guest who loses their login can't get the account back, because a guest has no email. Browser reports on the Proof page are sent without a login, so someone could inflate them.
+- A vote for player of the match needs a connection.
+
+More: [design notes](docs/DESIGN.md) and [analytics events](docs/ANALYTICS.md). See [DECISIONS.md](DECISIONS.md) for why it is built this way, what broke, and where AI was and wasn't used.
