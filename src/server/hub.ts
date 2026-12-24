@@ -88,11 +88,17 @@ function push(fan: Fan, text: string) {
   fan.socket.send(text);
 }
 
-export function handleUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer) {
+export async function handleUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer) {
   const url = new URL(req.url ?? '/', 'http://localhost');
-  const r = rooms.get(url.searchParams.get('matchId') ?? 'demo');
+  const id = url.searchParams.get('matchId') ?? 'demo', since = url.searchParams.get('since'), r = rooms.get(id);
   if (!r || closing) { socket.end(`HTTP/1.1 ${r ? '503 Service Unavailable' : '404 Not Found'}\r\nConnection: close\r\n\r\n`); return; }
-  wss.handleUpgrade(req, socket, head, (ws) => join(r, ws, url.searchParams.get('since')));
+  // A fan coming from the other server may have seen a ball this server hasn't heard about yet. Every ball is saved
+  // before it is sent, so the database knows. Twice, because a check already running may have started too early.
+  if (Number(since) > r.last) {
+    socket.on('error', () => socket.destroy());
+    for (let i = 0; i < 2 && Number(since) > r.last; i++) await catchUp(id).catch(() => {});
+  }
+  wss.handleUpgrade(req, socket, head, (ws) => join(r, ws, since));
 }
 
 /**

@@ -34,7 +34,7 @@ if (!config.webOff) {
   app.setNotFoundHandler((req, reply) => { reply.hijack(); void handle(req.raw, reply.raw); });
 }
 app.server.on('upgrade', (req, socket, head) => {
-  if (new URL(req.url ?? '/', 'http://localhost').pathname === '/ws') handleUpgrade(req, socket, head);
+  if (new URL(req.url ?? '/', 'http://localhost').pathname === '/ws') void handleUpgrade(req, socket, head);
   else if (webUpgrade && !config.production) webUpgrade(req, socket, head);
   else socket.destroy();
 });
