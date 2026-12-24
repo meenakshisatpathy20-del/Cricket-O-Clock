@@ -43,6 +43,12 @@
 13. **Ask refused "Runs in last 3 overs?"**, a question a fan would naturally ask. It is now answered from finished overs, and it is in the accuracy test.
 14. **The page jumped while loading on a slow phone.** The grey placeholder was 13 pixels shorter than the real scoreboard.
 15. **The AI swapped the batter and the bowler.** The first run on Groq wrote "Vivaan Nairo hits a four off Lachie Boydon", when Nairo was bowling. Every name and number was in the data, so our check let it through; 3 of 14 lines had this mistake. The AI is now told who is batting and who is bowling, and the check refuses a line that swaps them or credits the bowler with a catch. Those real lines are now tests.
+16. **AI commentary stopped after about 20 minutes a day on a free plan.** The limit is counted per model, so commentary now shares two models and a third is kept for Ask, chat and summaries. When requests run out, `reuse.ts` takes an earlier AI line about the same kind of ball, swaps in the new names, place and score, and checks it again like a new line.
+17. **Summaries could have used up Ask's share.** They were written for every innings, day and night, watched or not. Now only while someone is watching, from commentary's share.
+18. **A special hyphen hid a wrong place.** One model types "long‑off" with a hyphen that looks the same but isn't, so the check didn't see a place at all. A real trial showed a hit to point described as long-off. The check now reads both hyphens.
+19. **Rate limits could be dodged.** We trusted a header that visitors can write themselves, so a script could claim a new address each time. We now read only the one header that the host sets (`IP_HEADER`).
+20. **One invisible character broke chat.** The database refuses the "null" character, so a message with one gave a server error. Hidden control characters are now taken out.
+21. **A TV delay was forgotten on reload**, and reconnecting loaded chat and results live. Both could spoil a wicket. The delay is now kept for the tab and everything newer waits its turn.
 
 ## Where AI helped
 

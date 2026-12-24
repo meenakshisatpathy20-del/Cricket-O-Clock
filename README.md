@@ -118,6 +118,8 @@ Choices where the brief was open: "3 for the next one" means the bucket beside t
 |---|---|
 | `npm test` | Cricket rules over 3,000 random matches, every figure checked again by a second scorer written differently, win chance against real outcomes, moderation and AI checks |
 | `npm run test:contract` | The whole brief from outside, on two servers: 300 reconnects under load, 100 predictions at once, a server killed mid-match, an AI that is slow and lies |
+| `npm run test:live -- https://your-link` | The exact contract on a running site: routes, status codes, and a WebSocket held open, cut and resumed |
+| `node tests/phone.cjs https://your-link` | 320 and 375 px screens, a lost seat, expired messages, no TV spoilers, one match turning into the next |
 | `BASE_URL=... npm run test:load` | Many fans, a fifth cut off and returned, every ball counted |
 | `BASE_URL=... npm run eval` | Ask accuracy, including trick questions |
 | `npm run eval:ai` | A real AI model in all four jobs. Set the `AI_` values first |
@@ -126,12 +128,15 @@ Choices where the brief was open: "3 for the next one" means the bucket beside t
 
 Measured on one development machine, so without internet delay: 1,000 fans with 200 cut off, 5,000 deliveries, none missed or repeated, slowest 25 ms.
 
-Real AI, tested on Groq with GPT-OSS 20B (about a third of a second per request):
+Real AI, tested on Groq's free plan. Its limit is per model, so three are used:
 
-- **Ask:** all 14 answers were right. The test marked one down because the AI pointed to a different, also correct, fact.
-- **Commentary:** 14 of 15 lines passed the checks. The other kept its built-in line.
-- **Chat:** blocked all 8 insults that the word rules had missed, but also 2 of 12 normal messages. After a change to the instructions, it got 10 of 12 other phrases right, blocking all 5 insults and 2 of 7 friendly boasts and complaints.
-- **Innings summaries:** 2 of 2 used.
+| Model | Used for | Commentary lines that passed the checks | Ask | Insults blocked, friendly messages blocked by mistake |
+|---|---|---|---|---|
+| Qwen 3.8 27B | Ask and chat | 13 of 15 | 14 of 14 | 8 of 8, 0 of 12 |
+| GPT-OSS 120B | Commentary, summaries | 12 of 15 | 14 of 14 | 8 of 8, 0 of 12 |
+| GPT-OSS 20B | Commentary, summaries | 14 of 15 | 14 of 14 | 8 of 8, 2 of 12 |
+
+A line that doesn't pass is replaced by an earlier AI line or the built-in one. The GPT-OSS 20B chat result is from before its instructions were softened. Its 2 test summaries both passed.
 
 These are small tests. Run `npm run eval:ai` to measure your own model; `AI_PER_MINUTE=8` keeps it inside a free plan.
 
@@ -144,7 +149,8 @@ On a simulated slow phone and connection, the score appears in about 2.7 seconds
 - The chat word rules were tuned on our own phrases. Real chat will be harder; the AI check helps but isn't perfect.
 - The AI check catches wrong numbers, names, places and events. It can't judge style, so an odd sentence can still get through.
 - Play this ball and If only are for fun. They never change the real score or the leaderboard, and the result is our simulator's estimate, good to about 3 points.
-- AI writes commentary only while someone is watching, within a daily limit (`AI_DAILY_LIMIT`). Otherwise fans get the built-in line.
+- New AI lines are written only while someone is watching, within a daily limit (`AI_DAILY_LIMIT`). On Groq's free plan that is about 50 minutes a day. After that, a ball gets an earlier AI line with its own names and place, checked again and labelled "Earlier AI line", or the built-in line if none fits. A brand new server has no earlier lines yet.
+- With a TV delay, Ask answers from the facts on your phone, without AI wording, so it can't spoil anything.
 - Offline chat older than 15 minutes is not sent, and the fan is told. Taking a seat needs a connection.
 - Voice questions need a browser with speech recognition. On iPhone, alerts need the app on the Home Screen.
 - After more than an hour away, a fan gets the current match in full, not every ball in between.

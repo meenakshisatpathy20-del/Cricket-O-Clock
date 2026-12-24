@@ -8,6 +8,7 @@ Google Analytics 4 loads only if `NEXT_PUBLIC_GA_ID` is set when building **and*
 | `scroll_depth` | A page is read to 25, 50, 75 or 100% | `percent` |
 | `filter_commentary` | A commentary filter is chosen | `filter` |
 | `copy_link` | An invitation is copied | |
+| `tour` | One of the three quick-tour buttons is pressed | `step` |
 | `invite` | Invite friends is tapped | |
 | `signup` | Someone joins or logs in | |
 | `predict` | A prediction is saved | |
