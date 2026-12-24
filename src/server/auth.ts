@@ -5,9 +5,9 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import { config } from './config.ts';
 import { db, randomSecret, schema as t, settingOr } from './db/index.ts';
 
-export interface User { id: string; email: string; name: string; role: 'fan' | 'admin' }
+export interface User { id: string; email: string; name: string; role: 'fan' | 'admin'; shirt: string | null }
 type Row = typeof t.users.$inferSelect;
-const safe = (u: Row): User => ({ id: u.id, email: u.email, name: u.name, role: u.role });
+const safe = (u: Row): User => ({ id: u.id, email: u.email, name: u.name, role: u.role, shirt: u.shirt });
 
 let secret: Uint8Array;
 let decoyHash: string;
@@ -36,6 +36,11 @@ export async function logIn(email: string, password: string) {
   // Check a password even for unknown emails, so the response time does not reveal who has an account.
   const ok = await verify(row?.passwordHash ?? decoyHash, password);
   return row && ok ? { token: await tokenFor(safe(row)), user: safe(row) } : null;
+}
+
+export async function wearShirt(userId: string, shirt: string): Promise<User> {
+  const [row] = await db.update(t.users).set({ shirt }).where(eq(t.users.id, userId)).returning();
+  return safe(row);
 }
 
 export async function userFrom(req: FastifyRequest): Promise<User | null> {

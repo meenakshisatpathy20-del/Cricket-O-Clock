@@ -15,6 +15,13 @@
       "when": 1798116157035,
       "tag": "0001_seats",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798126024605,
+      "tag": "0002_fans",
+      "breakpoints": true
     }
   ]
 }

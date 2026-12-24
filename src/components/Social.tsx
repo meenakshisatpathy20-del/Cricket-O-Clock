@@ -9,6 +9,7 @@ import { api, ApiError, useSession } from '../lib/api.ts';
 import type { View } from '../lib/feed.ts';
 import { plural } from '../lib/format.ts';
 import { type Item, keep, post, useOutbox } from '../lib/outbox.ts';
+import { Shirt } from './Shirt.tsx';
 import { Invite } from './Invite.tsx';
 import { track } from './Analytics.tsx';
 
@@ -38,7 +39,7 @@ export function Chat({ matchId, messages, live, onLogin }: { matchId: string; me
       <div ref={list} className="max-h-[52dvh] overflow-y-auto pr-1" role="log" aria-label="Messages" tabIndex={0}><ol className="grid gap-3">
         {messages === null && [1, 2, 3].map((i) => <li key={i} className="bone h-11" />)}
         {messages?.length === 0 && <li className="py-8 text-center text-muted"><span className="font-hand text-2xl text-ink">Quiet in the stands…</span><br />Be the first to shout.</li>}
-        {messages?.map((m) => <li key={m.id}><b className={`text-[15px] ${m.userId === session?.user.id ? 'text-four' : ''}`}>{m.userId === session?.user.id ? 'You' : m.name}</b> <time className="text-xs text-muted" dateTime={new Date(m.ts).toISOString()}>{new Date(m.ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</time><p className="break-words">{m.text}</p></li>)}
+        {messages?.map((m) => <li key={m.id}><Shirt shirt={m.shirt} size={22} /> <b className={`text-[15px] ${m.userId === session?.user.id ? 'text-four' : ''}`}>{m.userId === session?.user.id ? 'You' : m.name}</b> <time className="text-xs text-muted" dateTime={new Date(m.ts).toISOString()}>{new Date(m.ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</time><p className="break-words">{m.text}</p></li>)}
         {waiting.map((i) => <li key={i.id} className="text-muted"><b className="text-[15px]">You</b> <span className="text-xs">waiting to send</span><p className="break-words">{i.text}</p></li>)}
       </ol></div>
       <form className="mt-4 flex gap-2" onSubmit={send}>
@@ -125,7 +126,7 @@ export function Ranks({ board, stands, mySeat }: { board: LeaderRow[] | null; st
       {board === null ? <div className="bone h-40" /> : board.length === 0 ? <p className="py-8 text-center text-muted"><span className="font-hand text-2xl text-ink">The top spot is empty!</span><br />Predict the next over and take it.</p> : (
         <div className="sheet" tabIndex={0} role="region" aria-label="Ranks table"><table>
           <thead><tr><th scope="col">Fan</th><th scope="col">Points</th><th scope="col">Streak</th><th scope="col">Exact</th></tr></thead>
-          <tbody>{board.map((r) => <tr key={r.userId} className={r.userId === me ? 'outline-2 -outline-offset-2 outline-ink' : ''}><th scope="row"><span className="mr-2 inline-block w-6 text-muted">{r.rank}</span><span className="inline-block max-w-32 truncate align-bottom">{r.userId === me ? 'You' : r.name}</span></th><td><b>{r.points}</b></td><td>{r.streak ? `🔥 ${r.streak}` : '–'}</td><td>{r.accuracy}%</td></tr>)}</tbody>
+          <tbody>{board.map((r) => <tr key={r.userId} className={r.userId === me ? 'outline-2 -outline-offset-2 outline-ink' : ''}><th scope="row"><span className="mr-2 inline-block w-6 text-muted">{r.rank}</span><Shirt shirt={r.shirt} /> <span className="inline-block max-w-28 truncate align-middle">{r.userId === me ? 'You' : r.name}</span></th><td><b>{r.points}</b></td><td>{r.streak ? `🔥 ${r.streak}` : '–'}</td><td>{r.accuracy}%</td></tr>)}</tbody>
         </table></div>
       )}
       <StandBattle stands={stands} mine={mySeat} />

@@ -3,6 +3,9 @@ import { and, asc, desc, eq, gt, lt, or, sql } from 'drizzle-orm';
 import { applyBall, bucketOf, currentInnings, isLegal, newMatch, prepare, replay, runRate, scoreOf, toOvers } from '../engine/rules.ts';
 import { nextBall, type Outcome } from '../engine/simulator.ts';
 import { openOver } from '../engine/predictions.ts';
+import type { FanStats } from '../engine/badges.ts';
+import { mostVoted } from '../engine/impact.ts';
+import { TEAMS } from '../shared/teams.ts';
 import type { Ball, Bucket, ChatMessage, CommentarySource, InningsState, LeaderRow, MatchState, StandRow } from '../shared/types.ts';
 import { BUCKETS } from '../shared/types.ts';
 import { config } from './config.ts';
@@ -108,17 +111,17 @@ export async function votesFor(matchId: string, o: { cycle: number; innings: num
 
 /** Points, accuracy (exact answers) and current streak of exact answers, best first. */
 export async function leaderboard(matchId: string, limit = 50): Promise<LeaderRow[]> {
-  const { rows } = await db.execute<{ user_id: string; name: string; points: number; played: number; exact: number; streak: number }>(sql`
+  const { rows } = await db.execute<{ user_id: string; name: string; shirt: string | null; points: number; played: number; exact: number; streak: number }>(sql`
     with p as (
       select user_id, points, row_number() over (partition by user_id order by cycle desc, innings desc, over desc) as nth
       from predictions where match_id = ${matchId} and status = 'settled'
     ), last_miss as (select user_id, min(nth) as nth from p where points < 10 group by user_id)
-    select p.user_id, u.name, sum(p.points)::int as points, count(*)::int as played,
+    select p.user_id, u.name, u.shirt, sum(p.points)::int as points, count(*)::int as played,
       count(*) filter (where p.points = 10)::int as exact,
       count(*) filter (where p.nth < coalesce(m.nth, 1e9))::int as streak
     from p join users u on u.id = p.user_id left join last_miss m on m.user_id = p.user_id
-    group by p.user_id, u.name order by points desc, exact desc, played asc, u.name limit ${limit}`);
-  return rows.map((r, i) => ({ rank: i + 1, userId: r.user_id, name: r.name, points: r.points, streak: r.streak, accuracy: Math.round((r.exact / r.played) * 100), played: r.played }));
+    group by p.user_id, u.name, u.shirt order by points desc, exact desc, played asc, u.name limit ${limit}`);
+  return rows.map((r, i) => ({ rank: i + 1, userId: r.user_id, name: r.name, points: r.points, streak: r.streak, accuracy: Math.round((r.exact / r.played) * 100), played: r.played, shirt: r.shirt }));
 }
 
 /** Points won in this match by the fans sitting in each stand, best first. Empty stands are left out. */
@@ -137,15 +140,60 @@ export async function sentBefore(id: string, userId: string): Promise<{ text: st
   return m ? { text: m.text, matchId: m.matchId, ts: m.createdAt.getTime() } : null;
 }
 /** Returns null if a message with this id exists already. */
-export async function saveChat(matchId: string, userId: string, name: string, text: string, id?: string): Promise<ChatMessage | null> {
+export async function saveChat(matchId: string, { id: userId, name, shirt }: { id: string; name: string; shirt: string | null }, text: string, id?: string): Promise<ChatMessage | null> {
   const [m] = await db.insert(t.chatMessages).values({ id, matchId, userId, text }).onConflictDoNothing().returning();
-  return m ? { id: m.id, matchId, userId, name, text, ts: m.createdAt.getTime() } : null;
+  return m ? { id: m.id, matchId, userId, name, shirt, text, ts: m.createdAt.getTime() } : null;
 }
 export async function recentChat(matchId: string): Promise<ChatMessage[]> {
-  const rows = await db.select({ m: t.chatMessages, name: t.users.name }).from(t.chatMessages).innerJoin(t.users, eq(t.users.id, t.chatMessages.userId))
+  const rows = await db.select({ m: t.chatMessages, name: t.users.name, shirt: t.users.shirt }).from(t.chatMessages).innerJoin(t.users, eq(t.users.id, t.chatMessages.userId))
     .where(eq(t.chatMessages.matchId, matchId)).orderBy(desc(t.chatMessages.createdAt)).limit(50);
-  return rows.reverse().map(({ m, name }) => ({ id: m.id, matchId, userId: m.userId, name, text: m.text, ts: m.createdAt.getTime() }));
+  return rows.reverse().map(({ m, name, shirt }) => ({ id: m.id, matchId, userId: m.userId, name, shirt, text: m.text, ts: m.createdAt.getTime() }));
 }
+
+/** Everything badges and levels are worked out from. */
+export async function fanStats(matchId: string, userId: string): Promise<FanStats> {
+  const { rows: [r] } = await db.execute<Record<'points' | 'played' | 'exact' | 'big' | 'chase' | 'best' | 'votes', number>>(sql`
+    with p as (
+      select points, bucket, innings, row_number() over (order by cycle, innings, over) as nth,
+        row_number() over (partition by points = 10 order by cycle, innings, over) as nth_alike
+      from predictions where match_id = ${matchId} and user_id = ${userId} and status = 'settled'
+    ), runs as (select count(*) as n from p where points = 10 group by nth - nth_alike)
+    select coalesce(sum(points), 0)::int as points, count(*)::int as played, count(*) filter (where points = 10)::int as exact,
+      count(*) filter (where points = 10 and bucket = '11+')::int as big, count(*) filter (where points = 10 and innings = 2)::int as chase,
+      (select coalesce(max(n), 0)::int from runs) as best,
+      (select count(*)::int from player_votes where match_id = ${matchId} and user_id = ${userId}) as votes
+    from p`);
+  return { points: r.points, played: r.played, exact: r.exact, bestStreak: r.best, bigOvers: r.big, chase: r.chase, playerVotes: r.votes };
+}
+
+export async function playerVotes(matchId: string, cycle: number): Promise<Record<string, number>> {
+  const rows = await db.select({ player: t.playerVotes.player, n: sql<number>`count(*)::int` }).from(t.playerVotes)
+    .where(and(eq(t.playerVotes.matchId, matchId), eq(t.playerVotes.cycle, cycle))).groupBy(t.playerVotes.player);
+  return Object.fromEntries(rows.map((r) => [r.player, r.n]));
+}
+export async function myPlayerVote(matchId: string, cycle: number, userId: string): Promise<string | null> {
+  const [v] = await db.select().from(t.playerVotes).where(and(eq(t.playerVotes.matchId, matchId), eq(t.playerVotes.cycle, cycle), eq(t.playerVotes.userId, userId)));
+  return v?.player ?? null;
+}
+/** The fans' choice in the latest earlier match that had any votes. */
+export async function lastFansPlayer(matchId: string, before: number) {
+  const [v] = await db.select().from(t.playerVotes).where(and(eq(t.playerVotes.matchId, matchId), lt(t.playerVotes.cycle, before))).orderBy(desc(t.playerVotes.cycle)).limit(1);
+  return v ? mostVoted(await playerVotes(matchId, v.cycle)) : null;
+}
+/** Saves or changes a vote. The shared lock means the match can't finish between the check and the save. */
+export async function votePlayer(matchId: string, userId: string, player: string, cycle: number): Promise<'saved' | 'closed' | 'unknown'> {
+  return db.transaction(async (tx) => {
+    const [{ state }] = await tx.select().from(t.matches).where(eq(t.matches.id, matchId)).for('share');
+    if (state.cycle !== cycle || state.result) return 'closed';
+    if (![state.inns[0].team, state.inns[0].bowlingTeam].some((c) => TEAMS[c].squad.includes(player))) return 'unknown';
+    await tx.insert(t.playerVotes).values({ matchId, cycle, userId, player })
+      .onConflictDoUpdate({ target: [t.playerVotes.matchId, t.playerVotes.cycle, t.playerVotes.userId], set: { player, createdAt: new Date() } });
+    return 'saved';
+  });
+}
+
+export const saveCrash = (message: string) => db.insert(t.crashes).values({ message }).onConflictDoUpdate({ target: t.crashes.message, set: { times: sql`${t.crashes.times} + 1`, lastAt: new Date() } });
+export const recentCrashes = () => db.select().from(t.crashes).orderBy(desc(t.crashes.lastAt)).limit(20);
 
 const SEAT_HELD_MS = 24 * 3_600_000;
 /** Takes a seat and gives up the fan's old one. Returns false, changing nothing, if someone else has it. */
@@ -192,4 +240,5 @@ export async function tidyUp() {
   const old = new Date(Date.now() - config.keepDays * 86_400_000);
   await db.delete(t.balls).where(lt(t.balls.createdAt, old));
   await db.delete(t.chatMessages).where(lt(t.chatMessages.createdAt, old));
+  await db.delete(t.crashes).where(lt(t.crashes.lastAt, old));
 }

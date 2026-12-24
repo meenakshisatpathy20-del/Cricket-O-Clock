@@ -3,24 +3,26 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { ballsToLock, nextOver, openOver } from '../engine/predictions.ts';
 import { matchPulse, winChance } from '../engine/insight.ts';
+import { badgesFor, levelFor } from '../engine/badges.ts';
 import { currentInnings, runRate, scoreOf } from '../engine/rules.ts';
 import { OUTCOMES } from '../engine/simulator.ts';
 import { BUCKETS } from '../shared/types.ts';
 import { parseSeat } from '../shared/seats.ts';
+import { parseShirt } from '../shared/shirt.ts';
 import { TEAMS } from '../shared/teams.ts';
 import { askMatch } from './ai/ask.ts';
-import { counters } from './ai/counters.ts';
+import { count, counters } from './ai/counters.ts';
 import { buildFacts } from './ai/facts.ts';
 import { ABUSE, FINE } from './ai/moderation-examples.ts';
 import { isAbusive, locallyAbusive } from './ai/moderation.ts';
 import { aiStatus } from './ai/provider.ts';
-import { logIn, requireAdmin, requireUser, signUp, userFrom } from './auth.ts';
+import { logIn, requireAdmin, requireUser, signUp, userFrom, wearShirt } from './auth.ts';
 import { publish, redisReady } from './bus.ts';
 import { room, viewers } from './hub.ts';
 import { waitTime } from './limits.ts';
 import { simulate } from './play.ts';
 import { isPushAddress, pushKey, removePush, savePush } from './push.ts';
-import { ballsAfter, cycleBalls, getMatch, leaderboard, MATCHES, myPredictions, recentChat, recentResults, saveChat, savePrediction, seatsTaken, sentBefore, standBoard, summaries, takeSeat, verify, votesFor } from './store.ts';
+import { ballsAfter, cycleBalls, fanStats, getMatch, lastFansPlayer, leaderboard, MATCHES, myPlayerVote, myPredictions, playerVotes, recentChat, recentCrashes, recentResults, saveChat, saveCrash, savePrediction, seatsTaken, sentBefore, standBoard, summaries, takeSeat, verify, votePlayer, votesFor } from './store.ts';
 
 const email = z.string().trim().toLowerCase().pipe(z.email('Enter a valid email address').max(200));
 const signupBody = z.object({ email, password: z.string().min(6, 'Password needs at least 6 characters').max(200), name: z.string().trim().min(1, 'Enter your name').max(40).refine((n) => !locallyAbusive(n), 'Please choose a friendlier name') });
@@ -29,6 +31,9 @@ const predictionBody = z.object({ innings: z.union([z.literal(1), z.literal(2)])
 const chatBody = z.object({ text: z.string().trim().min(1, 'Write a message first').max(280, 'Keep it under 280 characters'), id: z.uuid().optional() });
 const askBody = z.object({ question: z.string().trim().min(2, 'Ask a question first').max(300, 'Keep it under 300 characters') });
 const seatBody = z.object({ seat: z.string().refine((s) => parseSeat(s) !== null, 'No such seat') });
+const shirtBody = z.object({ shirt: z.string().refine((s) => parseShirt(s) !== null, 'Pick a team and a number from 0 to 99') });
+const playerBody = z.object({ player: z.string().min(1).max(60), cycle: z.number().int().min(0) });
+const reportBody = z.object({ kind: z.enum(['crash', 'caught_up', 'rebuilt']), message: z.string().max(300).optional(), ms: z.number().min(0).max(600_000).optional() });
 const simulateBody = z.object({ outcome: z.enum([...OUTCOMES, 'end-innings']).optional(), count: z.number().int().min(1).max(130).default(1) });
 const pushBody = z.object({ endpoint: z.string().max(1000).refine(isPushAddress, 'Unknown push service'), keys: z.object({ p256dh: z.string().max(200), auth: z.string().max(100) }) });
 const sinceQuery = z.object({ since: z.coerce.number().int().min(0).default(0) });
@@ -68,6 +73,8 @@ export function addApi(app: FastifyInstance) {
     return session;
   });
   app.get('/api/auth/me', { preHandler: requireUser }, async (req) => ({ user: req.user }));
+
+  app.post('/api/auth/me', { preHandler: requireUser }, async (req) => ({ user: await wearShirt(req.user.id, shirtBody.parse(req.body).shirt) }));
 
   const summary = (id: string) => {
     const r = room(id)!;
@@ -110,15 +117,37 @@ export function addApi(app: FastifyInstance) {
   app.get('/api/matches/:id/chat', open, async (req) => ({ messages: await recentChat(matchId(req)) }));
   app.post('/api/matches/:id/chat', fan, async (req, reply) => {
     const { text, id } = chatBody.parse(req.body);
-    const already = async () => { const m = id && await sentBefore(id, req.user.id); return m ? reply.code(200).send({ message: { id, userId: req.user.id, name: req.user.name, ...m } }) : null; };
+    const already = async () => { const m = id && await sentBefore(id, req.user.id); return m ? reply.code(200).send({ message: { id, userId: req.user.id, name: req.user.name, shirt: req.user.shirt, ...m } }) : null; };
     if (await already()) return reply;
     const wait = await waitTime(`chat:${matchId(req)}:${req.user.id}`, 5, 10_000);
     if (wait > 0) return tooMany(reply, wait, 'You can send 5 messages every 10 seconds');
     if (await isAbusive(text)) return reply.code(422).send({ error: 'Message blocked by moderation' });
-    const message = await saveChat(matchId(req), req.user.id, req.user.name, text, id);
+    const message = await saveChat(matchId(req), req.user, text, id);
     if (!message) return await already() ?? reply.code(409).send({ error: 'That message id is taken' });
     await publish('event', { type: 'chat', ...message });
     return reply.code(201).send({ message });
+  });
+
+  // The fans' player of the match.
+  const votesNow = async (id: string, cycle: number, userId?: string) => {
+    const [votes, mine, last] = await Promise.all([playerVotes(id, cycle), userId ? myPlayerVote(id, cycle, userId) : null, lastFansPlayer(id, cycle)]);
+    return { cycle, votes, mine, last };
+  };
+  app.get('/api/matches/:id/player-votes', open, async (req) => votesNow(matchId(req), room(matchId(req))!.state.cycle, (await userFrom(req))?.id));
+  app.post('/api/matches/:id/player-votes', fan, async (req, reply) => {
+    const { player, cycle } = playerBody.parse(req.body), id = matchId(req);
+    const wait = await waitTime(`player:${req.user.id}`, 10, 60_000);
+    if (wait > 0) return tooMany(reply, wait, 'You are changing your vote a lot. Try again in a minute.');
+    const done = await votePlayer(id, req.user.id, player, cycle);
+    if (done === 'closed') return reply.code(409).send({ error: 'Voting for that match has closed', code: 'closed' });
+    if (done === 'unknown') return reply.code(400).send({ error: 'That player is not in this match' });
+    const now = await votesNow(id, cycle, req.user.id);
+    await publish('event', { type: 'player_votes', matchId: id, cycle, votes: now.votes });
+    return reply.code(201).send(now);
+  });
+  app.get('/api/matches/:id/me', fan, async (req) => {
+    const stats = await fanStats(matchId(req), req.user.id);
+    return { stats, level: levelFor(stats.points), badges: badgesFor(stats) };
   });
 
   // Free virtual seats: no payment, no real ticket.
@@ -152,6 +181,17 @@ export function addApi(app: FastifyInstance) {
   app.get('/api/matches/:id/verify', open, async (req) => verify(matchId(req)));
   const filter = { abuse: ABUSE.length, abuseBlocked: ABUSE.filter(locallyAbusive).length, fine: FINE.length, fineBlocked: FINE.filter(locallyAbusive).length };
   app.get('/api/proof', async () => ({ filter, counters: await counters(), ai: aiStatus(), redis: redisReady(), viewers: viewers('demo'), uptimeSeconds: Math.round(process.uptime()), lastSeq: room('demo')!.last }));
+
+  // Crashes and catch-ups reported by browsers. Totals are public on the Proof page; only an admin sees the error text.
+  app.post('/api/report', async (req, reply) => {
+    const { kind, message, ms = 0 } = reportBody.parse(req.body);
+    const wait = await waitTime(`report:${req.ip}`, 30, 60_000);
+    if (wait > 0) return tooMany(reply, wait, 'Too many reports');
+    if (kind === 'crash') { count('crash'); await saveCrash(message || 'Unknown'); }
+    else count(kind === 'rebuilt' ? 'sync_rebuilt' : ms > 3000 ? 'sync_slow' : 'sync_ok');
+    return reply.code(202).send({ ok: true });
+  });
+  app.get('/api/crashes', { preHandler: requireAdmin }, async () => ({ crashes: await recentCrashes() }));
 
   app.get('/api/push/key', async () => ({ key: pushKey() }));
   app.post('/api/matches/:id/push', open, async (req, reply) => { await savePush(matchId(req), pushBody.parse(req.body)); return reply.code(201).send({ ok: true }); });

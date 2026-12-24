@@ -1,7 +1,7 @@
 // Talks to our server and remembers who is logged in.
 import { useSyncExternalStore } from 'react';
 
-export interface Session { token: string; user: { id: string; name: string; email: string; role: 'fan' | 'admin' } }
+export interface Session { token: string; user: { id: string; name: string; email: string; role: 'fan' | 'admin'; shirt?: string | null } }
 export class ApiError extends Error { constructor(message: string, readonly status: number, readonly retryAfterMs = 0, readonly code?: string) { super(message); } }
 
 const KEY = 'coc:session';
@@ -30,7 +30,7 @@ export async function api<T>(path: string, body?: unknown): Promise<T> {
     });
   } catch { throw new ApiError('No connection. Check your internet and try again.', 0); }
   const data = await res.json().catch(() => ({}));
-  if (res.status === 401 && token && !path.startsWith('/api/auth/')) setSession(null);
+  if (res.status === 401 && token && path !== '/api/auth/login' && path !== '/api/auth/signup') { setSession(null); dispatchEvent(new Event('coc:expired')); }
   if (!res.ok) throw new ApiError(data.error ?? 'Something went wrong. Please try again.', res.status, data.retryAfterMs, data.code);
   return data as T;
 }

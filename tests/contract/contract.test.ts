@@ -2,9 +2,11 @@
 // The AI is a stand-in that takes two seconds and sometimes lies, so we can test that neither matters.
 import { type ChildProcess, spawn } from 'node:child_process';
 import { createServer } from 'node:http';
+import { SignJWT } from 'jose';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Ball } from '../../src/shared/types.ts';
+import { TEAMS } from '../../src/shared/teams.ts';
 import { pointsFor } from '../../src/engine/predictions.ts';
 import { call, Client, newFan, problems, sleep, until } from '../helpers.ts';
 
@@ -21,7 +23,7 @@ const fakeAi = createServer(async (req, res) => {
   let out: unknown = {};
   if (system.includes('commentator')) {
     await sleep(2000);
-    out = { lines: user.split('\n').map((l: string) => { const [, n, bowler, batter, result] = l.match(/^seq (\d+): (.+?) to (.+?)\. Result: (.*)/)!; const seq = Number(n); return { seq, text: result.startsWith('WICKET') ? `Out! ${batter} has to go.` : seq % 5 === 0 ? `${batter} brings up 99 in style.` : `${bowler} to ${batter}: ${result.split(/[.,]/)[0].toLowerCase()}.` }; }) };
+    out = { lines: user.split('\n').map((l: string) => { const [, n, bowler, batter, result] = l.match(/^seq (\d+): Bowler (.+?) to batter (.+?)\. Result: (.*)/)!; const seq = Number(n); return { seq, text: result.startsWith('WICKET') ? `Out! ${batter} has to go.` : seq % 5 === 0 ? `${batter} brings up 99 in style.` : `${bowler} to ${batter}: ${result.split(/[.,]/)[0].toLowerCase()}.` }; }) };
   } else if (system.includes('moderate')) out = { block: user.includes('sneaky insult') };
   else if (system.includes('Rewrite')) { const s = JSON.parse(user); out = { headline: `What an innings! ${s.headline}`, highlights: s.highlights }; }
   else if (system.includes('answer questions')) {
@@ -293,6 +295,68 @@ describe('Coming back from offline', () => {
     expect(e.settled.runs).toBe(6);
     const of = (list: any[], s: string) => list.find((x) => x.stand === s);
     for (const list of [e.stands, (await call(B, '/api/matches/practice/leaderboard')).body.stands]) { expect(of(list, 'K')).toEqual({ stand: 'K', points: 13, fans: 2 }); expect(of(list, 'L')).toEqual({ stand: 'L', points: 3, fans: 1 }); }
+  });
+});
+describe('Expired logins', () => {
+  const sign = (id: string, exp: number, key = 'test-secret-that-is-long-enough-for-hs256') => new SignJWT({}).setProtectedHeader({ alg: 'HS256' }).setSubject(id).setIssuedAt(exp - 60).setExpirationTime(exp).sign(new TextEncoder().encode(key));
+  it('refuses an expired, forged or unsigned token, and lets the fan log in again', async () => {
+    const f = await newFan(A), now = Math.floor(Date.now() / 1000), me = async (token: string) => (await call(B, '/api/auth/me', { token })).status;
+    expect(await me(await sign(f.id, now + 600))).toBe(200);
+    expect(await me(await sign(f.id, now - 1))).toBe(401);
+    expect(await me(await sign(f.id, now + 600, 'a-different-secret-that-is-also-long-enough'))).toBe(401);
+    const part = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
+    expect(await me(`${part({ alg: 'none' })}.${part({ sub: f.id, exp: now + 600 })}.`)).toBe(401);
+    expect((await call(A, '/api/matches/demo/chat', { token: await sign(f.id, now - 1), body: { text: 'hello' } })).status).toBe(401);
+    expect((await call(B, '/api/auth/login', { body: { email: f.email, password: 'secret-pass' } })).status).toBe(200);
+  });
+});
+describe('Player of the match, badges and shirts', () => {
+  it('counts one changeable vote per fan across both servers, and closes with the match', async () => {
+    const fans = await Promise.all([1, 2, 3].map(() => newFan(A))), w = await Client.open(B, 'practice');
+    if ((await practice()).result) await sim('1');
+    const { state } = (await call(A, '/api/matches/practice')).body, [x, y] = TEAMS[state.inns[0].team].squad, cycle = state.cycle;
+    const vote = (i: number, player: string, c = cycle, base = A) => call(base, '/api/matches/practice/player-votes', { token: fans[i].token, body: { player, cycle: c } });
+    // The same fan asking ten times at once is still one vote.
+    await Promise.all(Array.from({ length: 10 }, (_, i) => vote(0, x, cycle, i % 2 ? A : B)));
+    await vote(1, x); await vote(2, y);
+    expect((await vote(1, y)).body).toMatchObject({ votes: { [x]: 1, [y]: 2 }, mine: y });
+    await until('the vote on the other server', () => w.of('player_votes').some((e) => e.votes[y] === 2));
+    expect((await vote(1, 'Someone Else')).status).toBe(400);
+    expect((await vote(1, x, cycle + 1)).status).toBe(409);
+    expect((await call(A, '/api/matches/practice/player-votes', { body: { player: x, cycle } })).status).toBe(401);
+    for (let i = 0; i < 2 && !(await practice()).result; i++) { await sim('end-innings'); await sleep(100); }
+    expect((await vote(1, x)).status).toBe(409);
+    await sim('1'); await sleep(100);
+    expect((await call(B, '/api/matches/practice/player-votes')).body).toEqual({ cycle: cycle + 1, votes: {}, mine: null, last: { names: [y], votes: 2 } });
+    w.close();
+  });
+  it('works out badges from real predictions, matching a recount', async () => {
+    const f = await newFan(A);
+    for (let i = 0; i < 4; i++) {
+      const m = await toOverBreak();
+      expect((await call(A, '/api/matches/practice/predictions', { token: f.token, body: { ...m.nextOver, bucket: i === 3 ? '11+' : '6-10' } })).status).toBe(201);
+      await sim('1', 6); await sleep(60);
+    }
+    // Six runs an over: right, right, right, then one away.
+    const { stats, level, badges } = (await call(B, '/api/matches/practice/me', { token: f.token })).body;
+    expect(stats).toMatchObject({ points: 33, played: 4, exact: 3, bestStreak: 3, bigOvers: 0, playerVotes: 0 });
+    expect(level).toMatchObject({ number: 1, next: { at: 50 } });
+    expect(badges.filter((b: any) => b.have === b.need).map((b: any) => b.id)).toEqual(expect.arrayContaining(['debut', 'spot-on', 'hat-trick']));
+  });
+  it('shows a fan\'s shirt in the ranks and chat, and refuses a made-up one', async () => {
+    const f = await newFan(A), wear = (shirt: string) => call(A, '/api/auth/me', { token: f.token, body: { shirt } });
+    expect((await wear('XXX-7')).status).toBe(400);
+    expect((await wear('IND-18')).body.user.shirt).toBe('IND-18');
+    expect((await call(B, '/api/matches/practice/chat', { token: f.token, body: { text: 'New shirt' } })).body.message.shirt).toBe('IND-18');
+  });
+  it('counts reports, and shows crash text to an admin only', async () => {
+    const before = (await call(A, '/api/proof')).body.counters.crash ?? 0, message = `Test crash ${Date.now()}`;
+    for (let i = 0; i < 2; i++) expect((await call(A, '/api/report', { body: { kind: 'crash', message } })).status).toBe(202);
+    expect((await call(A, '/api/report', { body: { kind: 'other' } })).status).toBe(400);
+    await until('the total', async () => (await call(B, '/api/proof')).body.counters.crash === before + 2);
+    expect((await call(A, '/api/crashes')).status).toBe(401);
+    expect((await call(A, '/api/crashes', { token: (await newFan(A)).token })).status).toBe(403);
+    expect((await call(B, '/api/crashes', { token: admin })).body.crashes.find((c: any) => c.message === message).times).toBe(2);
   });
 });
 describe('Virtual seats', () => {

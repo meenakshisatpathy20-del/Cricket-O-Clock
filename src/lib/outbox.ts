@@ -21,6 +21,8 @@ function write(next: Item[]) {
   listeners.forEach((fn) => fn());
 }
 export const useOutbox = () => useSyncExternalStore((fn) => { listeners.add(fn); return () => { listeners.delete(fn); }; }, read, () => NONE);
+/** Logging out leaves nothing private behind on a shared phone. */
+export const clearFor = (userId: string) => write(read().filter((i) => i.userId !== userId));
 export const discard = (id: string) => write(read().filter((i) => i.id !== id));
 
 /** Returns false if there is no room, so the fan can be told and nothing is dropped quietly. */
@@ -43,7 +45,7 @@ export async function flush(userId: string): Promise<string> {
   let messages = 0;
   try {
     for (const i of read().filter((x) => x.userId === userId)) {
-      if (i.kind === 'chat' && Date.now() - i.at > CHAT_LIFE_MS) { discard(i.id); said.push(`“${i.text.slice(0, 30)}” was too old to send.`); continue; }
+      if (i.kind === 'chat' && Math.abs(Date.now() - i.at) > CHAT_LIFE_MS) { discard(i.id); said.push(`“${i.text.slice(0, 30)}” was too old to send.`); continue; }
       try {
         await post(i);
         discard(i.id);

@@ -4,6 +4,7 @@ import { applyBall, newMatch } from '../engine/rules.ts';
 import type { Ball, ChatMessage, InningsSummary, LeaderRow, MatchState, ServerEvent, StandRow } from '../shared/types.ts';
 import type { Seat } from '../shared/seats.ts';
 import { api } from './api.ts';
+import { report } from './report.ts';
 
 export type Status = 'loading' | 'live' | 'syncing' | 'reconnecting' | 'offline' | 'error';
 export interface PastResult { cycle: number; text: string; first: string; second: string; firstScore: string; secondScore: string }
@@ -25,12 +26,13 @@ export interface View {
   missed: { balls: number; runs: number; wickets: number } | null;
   savedAt: number | null;
   stands: StandRow[];
+  playerVotes: { cycle: number; votes: Record<string, number> } | null;
   /** How the last reconnect went: balls caught up, and the time from starting to connect until live again. */
   caughtUp: { balls: number; ms: number } | null;
 }
 interface Welcome { type: 'welcome'; now: number; streamId: string; lastSeq: number; replaying: number; reset: boolean; truncated: boolean }
 
-const EMPTY: View = { status: 'loading', state: null, balls: [], fresh: 0, summaries: [], results: [], board: null, chat: null, seats: [], votes: null, settled: null, missed: null, savedAt: null, stands: [], caughtUp: null };
+const EMPTY: View = { status: 'loading', state: null, balls: [], fresh: 0, summaries: [], results: [], board: null, chat: null, seats: [], votes: null, settled: null, missed: null, savedAt: null, stands: [], playerVotes: null, caughtUp: null };
 
 export class MatchFeed {
   view: View = EMPTY;
@@ -104,11 +106,12 @@ export class MatchFeed {
     socket.onclose = () => { if (socket === this.socket) this.lost(); };
   }
   private async loadSide() {
-    const [board, chat, seats] = await Promise.allSettled([
-      api<{ leaderboard: LeaderRow[]; stands: StandRow[] }>(`/api/matches/${this.matchId}/leaderboard`), api<{ messages: ChatMessage[] }>(`/api/matches/${this.matchId}/chat`), api<{ seats: Seat[] }>(`/api/matches/${this.matchId}/seats`)]);
+    const [board, chat, seats, players] = await Promise.allSettled([
+      api<{ leaderboard: LeaderRow[]; stands: StandRow[] }>(`/api/matches/${this.matchId}/leaderboard`), api<{ messages: ChatMessage[] }>(`/api/matches/${this.matchId}/chat`), api<{ seats: Seat[] }>(`/api/matches/${this.matchId}/seats`), api<NonNullable<View['playerVotes']>>(`/api/matches/${this.matchId}/player-votes`)]);
     if (board.status === 'fulfilled') this.set({ board: board.value.leaderboard, stands: board.value.stands });
     if (chat.status === 'fulfilled') this.set({ chat: chat.value.messages });
     if (seats.status === 'fulfilled') this.set({ seats: seats.value.seats });
+    if (players.status === 'fulfilled') this.set({ playerVotes: players.value });
   }
   private begin(server: MatchState) {
     this.queue = [];
@@ -117,7 +120,7 @@ export class MatchFeed {
     this.set({ state: newMatch(server.cycle, server.startSeq, server.maxOvers), balls: [] });
   }
   /** Something doesn't add up, so forget everything and load the match again. */
-  private startOver() { this.set({ state: null }); void this.connect(); }
+  private startOver() { report('rebuilt'); this.set({ state: null }); void this.connect(); }
 
   private drop() { const s = this.socket; this.socket = null; s?.close(); }
   private lost() {
@@ -171,7 +174,7 @@ export class MatchFeed {
   private nowLive() {
     this.wasLive = true;
     this.set({ status: 'live' });
-    if (this.view.missed) { this.set({ caughtUp: { balls: this.view.missed.balls, ms: performance.now() - this.connectStarted } }); clearTimeout(this.missedTimer); this.missedTimer = setTimeout(() => this.set({ missed: null }), 8000); }
+    if (this.view.missed) { this.set({ caughtUp: { balls: this.view.missed.balls, ms: performance.now() - this.connectStarted } }); report('caught_up', { ms: this.view.caughtUp!.ms }); clearTimeout(this.missedTimer); this.missedTimer = setTimeout(() => this.set({ missed: null }), 8000); }
   }
 
   /** Shows every event whose time has come. With no TV delay that means at once. */
@@ -196,6 +199,7 @@ export class MatchFeed {
       } else if (e.type === 'leaderboard') { v.board = e.leaderboard; v.stands = e.stands; v.settled = e.settled;
       } else if (e.type === 'seat') v.seats = [...v.seats.filter((s) => s.seat !== e.seat && s.userId !== e.userId), { seat: e.seat, userId: e.userId, name: e.name }];
       else if (e.type === 'votes') v.votes = e;
+      else if (e.type === 'player_votes') v.playerVotes = e;
       else if (e.type === 'innings_summary') v.summaries = [e, ...v.summaries.filter((s) => s.innings !== e.innings || s.cycle !== e.cycle)].slice(0, 2);
     }
     if (newBalls.length) {

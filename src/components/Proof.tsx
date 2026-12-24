@@ -121,11 +121,14 @@ function Honesty() {
     ['Chat messages allowed', n('chat_allowed')], ['Chat messages blocked', n('chat_blocked')],
   ];
   return (
-    <section className="card"><h2>3. Is the AI honest?</h2><p className="mb-3 mt-1 text-[15px] text-muted">Code works out every number. The AI only chooses words, and code checks those words before you see them. These totals are live.</p>
+    <><section className="card"><h2>3. Is the AI honest?</h2><p className="mb-3 mt-1 text-[15px] text-muted">Code works out every number. The AI only chooses words, and code checks those words before you see them. These totals are live.</p>
       {error && !s && <p className="font-bold text-danger">{error}</p>}{!s && !error && <div className="bone h-48" />}
       {s && <><p className="mb-2 text-[15px]">AI right now: <b>{s.ai === 'on' ? 'on' : s.ai === 'paused' ? 'resting after errors, built-in wording is used' : 'off, built-in wording is used'}</b></p>
         <dl>{rows!.map(([k, v]) => <div key={k} className="flex justify-between gap-4 border-t border-line py-2 text-[15px]"><dt>{k}</dt><dd className="font-extrabold">{v}</dd></div>)}</dl>
         <p className="mt-3 text-[15px]"><b>Chat filter, word rules alone:</b> blocks {s.filter.abuseBlocked} of {s.filter.abuse} abusive test phrases and wrongly blocks {s.filter.fineBlocked} of {s.filter.fine} normal cricket phrases. <span className="text-muted">We tuned the rules on these, so real chat is harder: on 20 abusive phrases they had never seen, the rules alone caught 12, and wrongly blocked 0 of 20 normal ones. That gap is why the AI checks every message too.</span></p></>}
     </section>
+    <section className="card"><h2>4. What happens on real phones?</h2><p className="mb-3 mt-1 text-[15px] text-muted">Every browser tells us when it catches up after losing signal, and when the app crashes. We never send a name, email or message.</p>
+      {s && <dl>{[['Catch-ups finished within 3 seconds', n('sync_ok')], ['Catch-ups that took longer', n('sync_slow')], ['Times a phone had to load the match again from the start', n('sync_rebuilt')], ['App crashes reported', n('crash')]].map(([k, v]) => <div key={k} className="flex justify-between gap-4 border-t border-line py-2 text-[15px]"><dt>{k}</dt><dd className="font-extrabold">{v}</dd></div>)}</dl>}
+    </section></>
   );
 }

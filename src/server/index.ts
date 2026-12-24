@@ -9,6 +9,7 @@ import { closeHub, handleUpgrade, startHub, viewers } from './hub.ts';
 import { startAlwaysLive } from './play.ts';
 import { startPush } from './push.ts';
 import { ensureMatches } from './store.ts';
+import { saveCounters } from './ai/counters.ts';
 import { setWatched } from './ai/commentary.ts';
 
 const app = Fastify({ trustProxy: true, bodyLimit: 16_384 });
@@ -52,6 +53,7 @@ async function stop() {
   closeHub();
   setTimeout(() => process.exit(0), 8000).unref();
   await app.close();
+  await saveCounters();
   await stopBus();
   await pool.end();
   process.exit(0);

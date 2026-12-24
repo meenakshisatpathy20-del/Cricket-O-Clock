@@ -9,6 +9,8 @@ export const users = pgTable('users', {
   name: text('name').notNull(),
   passwordHash: text('password_hash').notNull(),
   role: text('role', { enum: ['fan', 'admin'] }).notNull().default('fan'),
+  /** Colours and number, like "IND-18". */
+  shirt: text('shirt'),
   createdAt: when('created_at').notNull().defaultNow(),
 });
 
@@ -86,6 +88,22 @@ export const seats = pgTable('seats', {
   userId: uuid('user_id').notNull().references(() => users.id),
   takenAt: when('taken_at').notNull().defaultNow(),
 }, (t) => [primaryKey({ columns: [t.matchId, t.seat] }), unique('one_seat_per_fan').on(t.matchId, t.userId)]);
+
+/** Fans' player of the match: one row per fan per match, so a second vote replaces the first. */
+export const playerVotes = pgTable('player_votes', {
+  matchId: text('match_id').notNull().references(() => matches.id),
+  cycle: integer('cycle').notNull(),
+  userId: uuid('user_id').notNull().references(() => users.id),
+  player: text('player').notNull(),
+  createdAt: when('created_at').notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.matchId, t.cycle, t.userId] })]);
+
+/** Crashes reported by browsers. The same crash is one row with a count. */
+export const crashes = pgTable('crashes', {
+  message: text('message').primaryKey(),
+  times: integer('times').notNull().default(1),
+  lastAt: when('last_at').notNull().defaultNow(),
+});
 
 export const inningsSummaries = pgTable('innings_summaries', {
   matchId: text('match_id').notNull().references(() => matches.id),
