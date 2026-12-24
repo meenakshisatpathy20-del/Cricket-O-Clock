@@ -1,13 +1,28 @@
 'use client';
 // Google Analytics loads only if an ID is configured AND the visitor agrees. Without an ID nothing is shown or sent.
 import { useEffect, useState } from 'react';
+import { watchForCrashes } from '../lib/report.ts';
 const ID = process.env.NEXT_PUBLIC_GA_ID;
 
-export function track(event: 'signup' | 'predict' | 'ask' | 'chat' | 'proof_test' | 'tv_sync' | 'take_seat' | 'play_ball' | 'invite' | 'radio', data: Record<string, string | number> = {}) {
+export function track(event: 'signup' | 'predict' | 'ask' | 'chat' | 'proof_test' | 'tv_sync' | 'take_seat' | 'play_ball' | 'invite' | 'player_vote' | 'nav_click' | 'filter_commentary' | 'copy_link' | 'scroll_depth' | 'radio', data: Record<string, string | number> = {}) {
   (window as any).gtag?.('event', event, data);
+}
+/** Navigation clicks and how far down a page people read. One listener each, so no other component has to know. */
+function watchBrowsing() {
+  let page = '', deepest = 0;
+  const onClick = (e: MouseEvent) => { const el = (e.target as Element).closest?.('nav button, footer a'); if (el) track('nav_click', { label: el.textContent!.trim() }); };
+  const onScroll = () => {
+    if (page !== location.pathname) { page = location.pathname; deepest = 0; }
+    const room = document.documentElement.scrollHeight - innerHeight, percent = room > 0 ? (scrollY / room) * 100 : 0;
+    for (const mark of [25, 50, 75, 100]) if (percent >= mark - 0.5 && deepest < mark) { deepest = mark; track('scroll_depth', { percent: mark }); }
+  };
+  addEventListener('click', onClick); addEventListener('scroll', onScroll, { passive: true });
+  return () => { removeEventListener('click', onClick); removeEventListener('scroll', onScroll); };
 }
 export function Analytics() {
   const [choice, setChoice] = useState<string | null>('unknown');
+  useEffect(watchForCrashes, []);
+  useEffect(watchBrowsing, []);
   useEffect(() => { setChoice(localStorage.getItem('coc:analytics')); }, []);
   useEffect(() => {
     if (!ID || choice !== 'yes') return;

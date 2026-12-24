@@ -5,15 +5,16 @@ import { ChartNoAxesColumn, CircleUserRound, Contrast, MessageCircle, MessageCir
 import type { Ball } from '../shared/types.ts';
 import { FIXTURES, TEAMS } from '../shared/teams.ts';
 import { currentInnings } from '../engine/rules.ts';
+import { mostVoted } from '../engine/impact.ts';
 import { matchPulse } from '../engine/insight.ts';
 import { MatchFeed, type View } from '../lib/feed.ts';
 import { Sketch } from '../lib/sketch.ts';
-import { api, setSession, useSession } from '../lib/api.ts';
+import { api, useSession } from '../lib/api.ts';
 import { plural, seconds } from '../lib/format.ts';
 import { flush, useOutbox } from '../lib/outbox.ts';
 import { STANDS } from '../shared/seats.ts';
 import { Brand, Flag } from './Brand.tsx';
-import { AdminBar, AuthDialog, Dialog } from './Dialogs.tsx';
+import { AdminBar, AuthDialog } from './Dialogs.tsx';
 import { Extras } from './Extras.tsx';
 import { Feed } from './Feed.tsx';
 import { Predict } from './Predict.tsx';
@@ -22,6 +23,8 @@ import { Scorecard } from './Scorecard.tsx';
 import { Connection } from './Connection.tsx';
 import { IfOnly } from './IfOnly.tsx';
 import { PlayBall } from './PlayBall.tsx';
+import { FansPlayer } from './FansPlayer.tsx';
+import { PlayerCard, type Card } from './PlayerCard.tsx';
 import { MySeat } from './MySeat.tsx';
 import { Stadium } from './Stadium.tsx';
 import { Ask, Chat, Ranks } from './Social.tsx';
@@ -66,8 +69,8 @@ export function MatchCentre({ matchId }: { matchId: string }) {
   useEffect(() => { if (!notice) return; const t = setTimeout(() => setNotice(''), 9000); return () => clearTimeout(t); }, [notice]);
   useEffect(() => {
     if (!view.fresh || !state || !inn?.closed) return;
-    const team = TEAMS[inn.team].name;
-    setNotice(state.result ? `${state.result.text}! Next match starts now.` : `Innings over: ${team} make ${inn.runs}/${inn.wickets}. ${TEAMS[inn.bowlingTeam].name} need ${inn.runs + 1} to win.`);
+    const team = TEAMS[inn.team].name, choice = view.playerVotes?.cycle === state.cycle ? mostVoted(view.playerVotes.votes) : null;
+    setNotice(state.result ? `${state.result.text}!${choice ? ` Fans’ player of the match: ${choice.names.join(' and ')}.` : ''} Next match starts now.` : `Innings over: ${team} make ${inn.runs}/${inn.wickets}. ${TEAMS[inn.bowlingTeam].name} need ${inn.runs + 1} to win.`);
   }, [view.fresh]);
   useEffect(() => {
     const s = view.settled;
@@ -75,8 +78,26 @@ export function MatchCentre({ matchId }: { matchId: string }) {
     api<{ predictions: { cycle: number; innings: number; over: number; points: number | null }[] }>(`/api/matches/${matchId}/predictions`).then(({ predictions }) => {
       const p = predictions.find((x) => x.cycle === s.cycle && x.innings === s.innings && x.over === s.over);
       if (p && p.points !== null) setNotice((n) => `${p.points === 10 ? 'Spot on! +10' : p.points ? 'So close! +3' : 'Not this time. +0'} points: over ${s.over} went for ${s.runs}.${n ? ` ${n}` : ''}`);
+      if (p) checkBadges(true);
     }).catch(() => {});
   }, [view.settled]);
+  // A badge is announced when it is won, by comparing with the ones this fan had a moment ago.
+  const won = useRef<{ user: string; ids: string[] } | null>(null), userId = session?.user.id;
+  const checkBadges = (tell: boolean) => {
+    if (!userId) return;
+    api<Card>(`/api/matches/${matchId}/me`).then(({ badges }) => {
+      const now = badges.filter((b) => b.have >= b.need), before = won.current?.user === userId ? won.current.ids : null;
+      const fresh = tell && before ? now.filter((b) => !before.includes(b.id)) : [];
+      won.current = { user: userId, ids: now.map((b) => b.id) };
+      if (fresh.length) setNotice((n) => `${n} New badge: ${fresh.map((b) => b.name).join(', ')}!`.trim());
+    }).catch(() => {});
+  };
+  useEffect(() => { if (status === 'live' && won.current?.user !== userId) checkBadges(false); }, [status, userId]);
+  useEffect(() => {
+    const expired = () => { setNotice('Your login has run out. Log in again to carry on. Anything waiting to be sent is still saved on this phone.'); setLogin(true); };
+    addEventListener('coc:expired', expired);
+    return () => removeEventListener('coc:expired', expired);
+  }, []);
 
   // Send what was waiting as soon as we are live, and try again while anything is left.
   const waiting = useOutbox().filter((i) => i.userId === session?.user.id).length, [connection, setConnection] = useState(false);
@@ -113,7 +134,7 @@ export function MatchCentre({ matchId }: { matchId: string }) {
         <Ribbon view={view} />
       </div>
       <header className="board">
-        {state ? <Scoreboard state={state} balls={balls} stopped={cut} /> : <div className="wrap flex items-center justify-between p-3.5" aria-label="Loading the score"><div className="grid gap-2"><div className="bone h-4 w-32" /><div className="bone h-10 w-40" /><div className="bone h-4 w-48" /></div><div className="bone size-24 !rounded-full" /></div>}
+        {state ? <Scoreboard state={state} balls={balls} stopped={cut} /> : <div className="wrap flex h-[137px] items-center justify-between p-3.5" aria-label="Loading the score"><div className="grid gap-2"><div className="bone h-4 w-32" /><div className="bone h-10 w-40" /><div className="bone h-4 w-48" /></div><div className="bone size-24 !rounded-full" /></div>}
         <div role="status">
           {cut && <p className="bg-six px-3.5 py-2 text-[15px] font-bold text-on-accent">{status === 'offline' ? 'You’re offline.' : 'Hold on, we’ve lost signal.'} {state ? `This is the score ${view.savedAt && !view.fresh ? `saved at ${new Date(view.savedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : 'at the last ball you saw'}. We’ll catch you up. You can still predict, chat, ask and play.` : 'We’ll keep trying.'}</p>}
           {!cut && view.missed && view.missed.balls > 0 && <p className="bg-six px-3.5 py-2 text-[15px] font-bold text-on-accent">You missed {plural(view.missed.balls, 'ball')}: {plural(view.missed.runs, 'run')}, {plural(view.missed.wickets, 'wicket')}. All caught up{view.caughtUp ? ` in ${seconds(view.caughtUp.ms)}` : ''}, nothing lost.</p>}
@@ -130,14 +151,14 @@ export function MatchCentre({ matchId }: { matchId: string }) {
             <div className={scene === 'stadium' ? '' : 'hidden'}><Stadium state={state} balls={balls} missed={view.missed?.balls ?? 0} seats={view.seats} mySeat={mySeat} onStand={(s) => { setStand(s); setScene('seat'); }} /></div>
             {scene === 'seat' && <MySeat matchId={matchId} state={state} view={view} mySeat={mySeat} stand={stand} setStand={setStand} userId={session?.user.id} onLogin={() => setLogin(true)} />}
             <div className="px-3.5 pt-3"><button className="btn w-full" disabled={!playable} onClick={() => setBatting(playable)}>Play this ball yourself</button></div>
-            <Pulse state={state} last={last} /></> : <div className="bone m-3.5 h-[180px]" />}
+            <Pulse state={state} last={last} /></> : <div className="bone m-3.5 h-[430px]" />}
           <Extras feed={feed} view={view} delay={delay} setDelay={setDelay} />
           {session?.user.role === 'admin' && <AdminBar matchId={matchId} />}
         </div>
         <div className="min-h-[60dvh] min-w-0 px-3.5 pb-6 pt-3">
           {!state ? <div className="grid gap-3"><div className="bone h-32" />{[1, 2, 3, 4].map((i) => <div key={i} className="bone h-10" />)}</div> : <>
-            {tab === 'Live' && <><Predict matchId={matchId} state={state} view={view} delayed={delay > 0} onLogin={() => setLogin(true)} /><Feed balls={balls} summaries={view.summaries} cycle={state.cycle} onReplay={replay} onIfOnly={setChanged} /></>}
-            {tab === 'Card' && <Scorecard state={state} balls={balls} />}
+            {tab === 'Live' && <><Predict matchId={matchId} state={state} view={view} delayed={delay > 0} onLogin={() => setLogin(true)} />{state.innings === 2 && <FansPlayer matchId={matchId} state={state} view={view} onLogin={() => setLogin(true)} />}<Feed balls={balls} summaries={view.summaries} cycle={state.cycle} onReplay={replay} onIfOnly={setChanged} /></>}
+            {tab === 'Card' && <><Scorecard state={state} balls={balls} /><FansPlayer matchId={matchId} state={state} view={view} onLogin={() => setLogin(true)} /></>}
             {tab === 'Chat' && <Chat matchId={matchId} messages={view.chat} live={status === 'live'} onLogin={() => setLogin(true)} />}
             {tab === 'Ask' && <Ask matchId={matchId} view={view} />}
             {tab === 'Ranks' && <Ranks board={view.board} stands={view.stands} mySeat={mySeat} />}
@@ -155,10 +176,7 @@ export function MatchCentre({ matchId }: { matchId: string }) {
       <PlayBall ball={batting} balls={balls} state={state} onClose={() => setBatting(null)} />
       <Connection open={connection} view={view} label={label} onClose={() => setConnection(false)} />
       <AuthDialog open={login} onClose={() => setLogin(false)} />
-      <Dialog open={account} title={session?.user.name ?? ''} onClose={() => setAccount(false)}>
-        <p className="text-muted">{session?.user.email.endsWith('@guest.cricketoclock.app') ? 'You’re a guest. Your points live on this device only.' : session?.user.email}{session?.user.role === 'admin' ? ' (admin)' : ''}</p>
-        <button className="btn mt-4 w-full" onClick={() => { setSession(null); setAccount(false); }}>Log out</button>
-      </Dialog>
+      <PlayerCard matchId={matchId} open={account && Boolean(session)} onClose={() => setAccount(false)} />
     </div>
   );
 }

@@ -11,7 +11,7 @@ export function Invite({ stand }: { stand: string }) {
     track('invite');
     try {
       if (navigator.share) await navigator.share({ title: 'Cricket O’Clock', text, url });
-      else { await navigator.clipboard.writeText(`${text} ${url}`); setNote('Link copied. Send it to a friend.'); }
+      else { await navigator.clipboard.writeText(`${text} ${url}`); setNote('Link copied. Send it to a friend.'); track('copy_link'); }
     } catch (err) { if ((err as Error).name !== 'AbortError') setNote(`Copy this link: ${url}`); }
   }
   return <div className="mt-3"><button className="chip" onClick={invite}><Share2 size={18} aria-hidden />Invite friends to Stand {stand}</button><p role="status" className="break-words text-sm font-bold">{note}</p></div>;

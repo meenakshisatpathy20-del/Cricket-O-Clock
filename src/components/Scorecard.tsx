@@ -3,6 +3,7 @@ import { useState } from 'react';
 import type { Ball, InningsState, MatchState } from '../shared/types.ts';
 import { TEAMS } from '../shared/teams.ts';
 import { isLegal, runRate, toOvers } from '../engine/rules.ts';
+import { Flag } from './Brand.tsx';
 import { plural } from '../lib/format.ts';
 
 export function Scorecard({ state, balls }: { state: MatchState; balls: Ball[] }) {
@@ -26,7 +27,18 @@ export function Scorecard({ state, balls }: { state: MatchState; balls: Ball[] }
           <tbody>{inn.bowlers.filter((b) => b.legal + b.wides + b.noballs > 0).map((b) => <tr key={b.name}><th scope="row">{b.name}</th><td>{toOvers(b.legal)}</td><td>{b.maidens}</td><td>{b.runs}</td><td><b>{b.wickets}</b></td><td>{b.legal ? runRate(b.runs, b.legal).toFixed(2) : '–'}</td></tr>)}</tbody></table>
       </div>
       <Manhattan state={state} /><Worm state={state} balls={mine} /><Wagon inn={inn} balls={mine.filter((b) => b.innings === i + 1)} />
+      <Squads state={state} />
     </div>
+  );
+}
+
+function Squads({ state }: { state: MatchState }) {
+  const first = state.inns[0];
+  return (
+    <section className="card" aria-labelledby="squads-title"><h2 id="squads-title">Squads</h2>
+      <div className="mt-2 grid grid-cols-2 gap-4 text-[15px]">{[first.team, first.bowlingTeam].map((c) => <div key={c} className="min-w-0"><h3 className="flex items-center gap-2 font-bold"><Flag code={TEAMS[c].flag} label="" />{TEAMS[c].name}</h3><ol className="mt-1">{TEAMS[c].squad.map((p) => <li key={p} className="break-words py-0.5">{p}</li>)}</ol></div>)}</div>
+      <p className="mt-2 text-sm text-muted">Invented players. Any likeness to a real person is accidental.</p>
+    </section>
   );
 }
 

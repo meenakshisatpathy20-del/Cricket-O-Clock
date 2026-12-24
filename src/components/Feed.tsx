@@ -2,6 +2,7 @@
 import { useMemo, useState } from 'react';
 import type { Ball, InningsSummary } from '../shared/types.ts';
 import { TEAMS } from '../shared/teams.ts';
+import { track } from './Analytics.tsx';
 import { ballName, kind, mark } from '../lib/format.ts';
 
 const FILTERS = ['All', 'Wickets', 'Boundaries', 'Milestones'] as const;
@@ -35,7 +36,7 @@ export function Feed({ balls, summaries, cycle, onReplay, onIfOnly }: { balls: B
         </section>
       ))}
       <div className="scroller !my-2.5" role="group" aria-label="Filter commentary">
-        {only ? <button className="chip" aria-pressed="true" onClick={() => setOnly(null)}>✕ Show every ball again</button> : FILTERS.map((f) => <button key={f} className="chip" aria-pressed={f === filter} onClick={() => { setFilter(f); setCount(20); }}>{f}</button>)}
+        {only ? <button className="chip" aria-pressed="true" onClick={() => setOnly(null)}>✕ Show every ball again</button> : FILTERS.map((f) => <button key={f} className="chip" aria-pressed={f === filter} onClick={() => { setFilter(f); setCount(20); track('filter_commentary', { filter: f }); }}>{f}</button>)}
       </div>
       {only && <p className="mb-2 text-[15px] font-bold">The {only.seqs.length} balls behind “{only.title}”</p>}
       {shown.length === 0 ? <p className="py-6 text-muted">{filter === 'All' ? 'Waiting for the first ball. It’s on its way.' : 'None yet in this match. Stay tuned.'}</p> : (

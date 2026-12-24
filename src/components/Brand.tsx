@@ -11,4 +11,4 @@ export function Brand() {
     </Link>
   );
 }
-export const Flag = ({ code, label }: { code: string; label: string }) => <span className="flag" role="img" aria-label={label} style={{ backgroundImage: `url(/flags/${code}.svg)` }} />;
+export const Flag = ({ code, label }: { code: string; label: string }) => <span className="flag" {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })} style={{ backgroundImage: `url(/flags/${code}.svg)` }} />;

@@ -21,6 +21,7 @@ const axe = require.resolve('axe-core/axe.min.js');
     await page.click('.if-only >> nth=0'); await page.click('dialog[open] .chip >> nth=0'); await page.waitForTimeout(1500); await check(`${theme} if only`); await page.keyboard.press('Escape');
     await page.click('button:has(.live-dot)'); await page.waitForTimeout(200); await check(`${theme} connection`); await page.keyboard.press('Escape');
     await page.click('[aria-label="Join or log in"]'); await check(`${theme} login`);
+    await page.click('text=Play as a guest'); await page.waitForTimeout(900); await page.click('[aria-label^="Your account"]'); await page.waitForSelector('text=Hat-trick'); await check(`${theme} player card`);
     for (const p of ['/proof', '/updates']) { await page.goto(base + p); await page.waitForTimeout(800); await check(theme + p); }
   }));
   await browser.close();
