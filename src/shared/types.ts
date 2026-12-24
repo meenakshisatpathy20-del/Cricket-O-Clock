@@ -9,7 +9,7 @@ export type WicketType = 'bowled' | 'caught' | 'lbw' | 'run out' | 'stumped';
 /** One delivery. These facts are the only source of truth for every score and statistic. */
 export interface BallFacts {
   innings: 1 | 2;
-  /** Overs completed before this one, so the first over is 0 (as in "0.1", "0.2"). */
+  /** The first over is 1, the same number fans use when they predict. */
   over: number;
   /** 1 to 6. A wide or no-ball keeps the number, because it must be bowled again. */
   ballInOver: number;

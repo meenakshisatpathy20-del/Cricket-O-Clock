@@ -1,0 +1,160 @@
+// Everything that changes a match goes through here, one database transaction at a time.
+import { and, asc, desc, eq, gt, lt, sql } from 'drizzle-orm';
+import { applyBall, bucketOf, currentInnings, isLegal, newMatch, prepare, replay, runRate, scoreOf, toOvers } from '../engine/rules.ts';
+import { nextBall, type Outcome } from '../engine/simulator.ts';
+import { openOver } from '../engine/predictions.ts';
+import type { Ball, Bucket, ChatMessage, CommentarySource, InningsState, LeaderRow, MatchState } from '../shared/types.ts';
+import { BUCKETS } from '../shared/types.ts';
+import { config } from './config.ts';
+import { templateLine } from './ai/templates.ts';
+import { db, schema as t } from './db/index.ts';
+
+export const MATCHES = [{ id: 'demo', title: 'Always-live match' }, { id: 'practice', title: 'Practice ground' }];
+
+export async function ensureMatches() {
+  await db.insert(t.matches).values(MATCHES.map((m) => ({ ...m, state: newMatch(0, 0, config.maxOvers) }))).onConflictDoNothing();
+}
+
+type BallRow = typeof t.balls.$inferSelect;
+export function toBall(r: BallRow): Ball {
+  return {
+    type: 'ball', matchId: r.matchId, seq: r.seq, cycle: r.cycle, innings: r.innings, over: r.over, ballInOver: r.ballInOver,
+    batter: r.batter, nonStriker: r.nonStriker, bowler: r.bowler, runs: r.runs, extras: r.extras, extraType: r.extraType, totalRuns: r.runs + r.extras,
+    isWicket: r.isWicket, wicketType: r.wicketType, freeHit: r.freeHit, zone: r.zone, angle: r.angle, distance: r.distance,
+    score: { runs: r.scoreRuns, wickets: r.scoreWickets, overs: toOvers(r.scoreLegal), runRate: runRate(r.scoreRuns, r.scoreLegal) },
+    ts: r.createdAt.getTime(), commentary: r.commentary, commentarySource: r.commentarySource,
+  };
+}
+
+export const getMatch = async (id: string) => (await db.select().from(t.matches).where(eq(t.matches.id, id)))[0] ?? null;
+
+/** Newest balls after `since`, oldest first. */
+export async function ballsAfter(matchId: string, since: number, limit = config.replayLimit): Promise<Ball[]> {
+  const rows = await db.select().from(t.balls).where(and(eq(t.balls.matchId, matchId), gt(t.balls.seq, since))).orderBy(desc(t.balls.seq)).limit(limit);
+  return rows.reverse().map(toBall);
+}
+export const cycleBalls = async (matchId: string, cycle: number): Promise<Ball[]> =>
+  (await db.select().from(t.balls).where(and(eq(t.balls.matchId, matchId), eq(t.balls.cycle, cycle))).orderBy(asc(t.balls.seq))).map(toBall);
+
+export interface Settled { cycle: number; innings: 1 | 2; over: number; runs: number; bucket: Bucket }
+export interface Bowled { ball: Ball; state: MatchState; settled: Settled | null; inningsEnded: InningsState | null; overStarted: boolean }
+
+/**
+ * Bowls one ball. The match row is locked first, so balls get their numbers one at a time
+ * even if two servers or an admin try at the same moment. Returns null if it is too soon.
+ */
+export async function bowl(matchId: string, opts: { forced?: Outcome; minGapMs?: number } = {}): Promise<Bowled | null> {
+  return db.transaction(async (tx) => {
+    const [match] = await tx.select().from(t.matches).where(eq(t.matches.id, matchId)).for('update');
+    // One clock for every server: the database's.
+    const now = (await tx.execute<{ now: string }>(sql`select clock_timestamp()::text as now`)).rows.map((r) => new Date(r.now))[0];
+    if (opts.minGapMs && match.lastBallAt && now.getTime() - match.lastBallAt.getTime() < opts.minGapMs) return null;
+
+    const facts = nextBall(match.state, Math.random, opts.forced);
+    const state = applyBall(match.state, facts);
+    const inn = currentInnings(state);
+    const [row] = await tx.insert(t.balls).values({
+      ...facts, matchId, seq: state.seq, cycle: state.cycle, scoreRuns: inn.runs, scoreWickets: inn.wickets, scoreLegal: inn.legal, createdAt: now,
+      commentary: templateLine(facts), commentarySource: 'template',
+    }).returning();
+    await tx.update(t.matches).set({ state, lastSeq: state.seq, lastBallAt: now }).where(eq(t.matches.id, matchId));
+
+    const overStarted = facts.over > (currentInnings(prepare(match.state)).overs.length);
+    const thisOver = and(eq(t.predictions.matchId, matchId), eq(t.predictions.cycle, state.cycle), eq(t.predictions.innings, state.innings), eq(t.predictions.over, facts.over));
+    if (overStarted) await tx.update(t.predictions).set({ lockedAtSeq: state.seq }).where(thisOver);
+
+    let settled: Settled | null = null;
+    if (inn.closed || (isLegal(facts) && inn.legal % 6 === 0)) {
+      const runs = inn.overs[facts.over - 1].runs;
+      const right = BUCKETS.indexOf(bucketOf(runs));
+      const place = sql`(case ${t.predictions.bucket} when '0-5' then 0 when '6-10' then 1 else 2 end)`;
+      await tx.update(t.predictions).set({
+        status: 'settled', overRuns: runs, points: sql`case abs(${place} - ${right}) when 0 then 10 when 1 then 3 else 0 end`,
+      }).where(and(thisOver, eq(t.predictions.status, 'open')));
+      settled = { cycle: state.cycle, innings: state.innings, over: facts.over, runs, bucket: BUCKETS[right] };
+    }
+    if (inn.closed) {
+      // Overs that will never be bowled are cancelled, not counted as wrong.
+      await tx.update(t.predictions).set({ status: 'void' }).where(and(eq(t.predictions.matchId, matchId), eq(t.predictions.cycle, state.cycle), eq(t.predictions.innings, state.innings), eq(t.predictions.status, 'open')));
+    }
+    if (state.result) {
+      const line = (i: InningsState) => `${i.runs}/${i.wickets} (${toOvers(i.legal)})`;
+      await tx.insert(t.matchResults).values({ matchId, cycle: state.cycle, text: state.result.text, first: state.inns[0].team, second: state.inns[1].team, firstScore: line(state.inns[0]), secondScore: line(state.inns[1]) }).onConflictDoNothing();
+    }
+    return { ball: toBall(row), state, settled, inningsEnded: inn.closed ? inn : null, overStarted };
+  });
+}
+
+export async function savePrediction(matchId: string, userId: string, innings: 1 | 2, over: number, bucket: Bucket) {
+  return db.transaction(async (tx) => {
+    // A shared lock on the same row bowl() locks: the check and the save happen with no ball in between.
+    const [match] = await tx.select().from(t.matches).where(eq(t.matches.id, matchId)).for('share');
+    const target = openOver(match.state, innings, over);
+    if (!target) return { error: 'locked' as const };
+    const [saved] = await tx.insert(t.predictions).values({ matchId, userId, bucket, ...target, savedAtSeq: match.lastSeq }).onConflictDoNothing().returning();
+    return saved ? { saved } : { error: 'duplicate' as const };
+  });
+}
+
+export const myPredictions = (matchId: string, userId: string) =>
+  db.select().from(t.predictions).where(and(eq(t.predictions.matchId, matchId), eq(t.predictions.userId, userId))).orderBy(desc(t.predictions.createdAt)).limit(10);
+
+export async function votesFor(matchId: string, o: { cycle: number; innings: number; over: number }): Promise<Record<Bucket, number>> {
+  const rows = await db.select({ bucket: t.predictions.bucket, n: sql<number>`count(*)::int` }).from(t.predictions)
+    .where(and(eq(t.predictions.matchId, matchId), eq(t.predictions.cycle, o.cycle), eq(t.predictions.innings, o.innings), eq(t.predictions.over, o.over))).groupBy(t.predictions.bucket);
+  return { '0-5': 0, '6-10': 0, '11+': 0, ...Object.fromEntries(rows.map((r) => [r.bucket, r.n])) };
+}
+
+/** Points, accuracy (exact answers) and current streak of exact answers, best first. */
+export async function leaderboard(matchId: string, limit = 50): Promise<LeaderRow[]> {
+  const { rows } = await db.execute<{ user_id: string; name: string; points: number; played: number; exact: number; streak: number }>(sql`
+    with p as (
+      select user_id, points, row_number() over (partition by user_id order by cycle desc, innings desc, over desc) as nth
+      from predictions where match_id = ${matchId} and status = 'settled'
+    ), last_miss as (select user_id, min(nth) as nth from p where points < 10 group by user_id)
+    select p.user_id, u.name, sum(p.points)::int as points, count(*)::int as played,
+      count(*) filter (where p.points = 10)::int as exact,
+      count(*) filter (where p.nth < coalesce(m.nth, 1e9))::int as streak
+    from p join users u on u.id = p.user_id left join last_miss m on m.user_id = p.user_id
+    group by p.user_id, u.name order by points desc, exact desc, played asc, u.name limit ${limit}`);
+  return rows.map((r, i) => ({ rank: i + 1, userId: r.user_id, name: r.name, points: r.points, streak: r.streak, accuracy: Math.round((r.exact / r.played) * 100), played: r.played }));
+}
+
+export async function saveChat(matchId: string, userId: string, name: string, text: string): Promise<ChatMessage> {
+  const [m] = await db.insert(t.chatMessages).values({ matchId, userId, text }).returning();
+  return { id: m.id, matchId, userId, name, text, ts: m.createdAt.getTime() };
+}
+export async function recentChat(matchId: string): Promise<ChatMessage[]> {
+  const rows = await db.select({ m: t.chatMessages, name: t.users.name }).from(t.chatMessages).innerJoin(t.users, eq(t.users.id, t.chatMessages.userId))
+    .where(eq(t.chatMessages.matchId, matchId)).orderBy(desc(t.chatMessages.createdAt)).limit(50);
+  return rows.reverse().map(({ m, name }) => ({ id: m.id, matchId, userId: m.userId, name, text: m.text, ts: m.createdAt.getTime() }));
+}
+
+export const saveCommentary = (matchId: string, seq: number, commentary: string, source: CommentarySource) =>
+  db.update(t.balls).set({ commentary, commentarySource: source }).where(and(eq(t.balls.matchId, matchId), eq(t.balls.seq, seq)));
+
+export const recentResults = (matchId: string) => db.select().from(t.matchResults).where(eq(t.matchResults.matchId, matchId)).orderBy(desc(t.matchResults.cycle)).limit(5);
+export const summaries = (matchId: string, cycle: number) =>
+  db.select().from(t.inningsSummaries).where(and(eq(t.inningsSummaries.matchId, matchId), eq(t.inningsSummaries.cycle, cycle))).orderBy(asc(t.inningsSummaries.innings));
+
+/** Rebuilds the current match from its stored balls and compares it with the live score. */
+export async function verify(matchId: string) {
+  return db.transaction(async (tx) => {
+    const [match] = await tx.select().from(t.matches).where(eq(t.matches.id, matchId));
+    const rows = (await tx.select().from(t.balls).where(and(eq(t.balls.matchId, matchId), eq(t.balls.cycle, match.state.cycle))).orderBy(asc(t.balls.seq))).map(toBall);
+    const rebuilt = replay(match.state.cycle, match.state.startSeq, match.state.maxOvers, rows);
+    // Compare field by field in a fixed order, because Postgres may reorder the keys of stored JSON.
+    const tidy = (v: any): any => (Array.isArray(v) ? v.map(tidy) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, tidy(v[k])])) : v);
+    const gaps = rows.filter((b, i) => b.seq !== match.state.startSeq + i + 1).length;
+    return {
+      ok: gaps === 0 && JSON.stringify(tidy(rebuilt)) === JSON.stringify(tidy(match.state)), ballsReplayed: rows.length, gaps,
+      live: scoreOf(currentInnings(match.state)), rebuilt: scoreOf(currentInnings(rebuilt)), innings: match.state.innings,
+    };
+  }, { isolationLevel: 'repeatable read' });
+}
+
+export async function tidyUp() {
+  const old = new Date(Date.now() - config.keepDays * 86_400_000);
+  await db.delete(t.balls).where(lt(t.balls.createdAt, old));
+  await db.delete(t.chatMessages).where(lt(t.chatMessages.createdAt, old));
+}

@@ -1,0 +1,62 @@
+// Turns the match into plain sentences with exact numbers. "Ask the match" may use nothing else.
+import { currentInnings, runRate, toOvers } from '../../engine/rules.ts';
+import { winChance } from '../../engine/insight.ts';
+import { TEAMS } from '../../shared/teams.ts';
+import type { Ball, InningsState, MatchState } from '../../shared/types.ts';
+import { bestBatter, bestBowler } from './templates.ts';
+
+export interface Fact { id: string; text: string }
+const s = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const name = (code: string) => TEAMS[code].name;
+
+export function buildFacts(m: MatchState, balls: Ball[], results: { text: string; first: string; second: string }[] = []): Fact[] {
+  const facts: Fact[] = [];
+  const add = (id: string, text: string) => facts.push({ id, text });
+  const inn = currentInnings(m);
+  add('score', `${name(inn.team)} are ${inn.runs}/${inn.wickets} after ${toOvers(inn.legal)} overs, at ${runRate(inn.runs, inn.legal).toFixed(2)} runs an over.`);
+  if (m.result) add('result', `The match is over: ${m.result.text}.`);
+  else {
+    const left = m.maxOvers * 6 - inn.legal;
+    if (m.target !== null) {
+      const need = m.target - inn.runs;
+      add('chase', `${name(inn.team)} need ${s(need, 'run')} from ${s(left, 'ball')} to win. The target is ${m.target} and the required rate is ${runRate(need, left).toFixed(2)}.`);
+    } else add('chase', `This is the first innings, so there is no target yet. ${s(left, 'ball')} left in the innings.`);
+    add('winner', `The match is still going. Our estimate gives ${name(inn.team)} a ${winChance(m)}% chance of winning.`);
+    const st = inn.batters[inn.striker], ns = inn.batters[inn.nonStriker];
+    add('at_crease', inn.closed ? 'The innings has just ended.' : `At the crease: ${st.name} on strike with ${st.runs} off ${st.balls}, and ${ns.name} with ${ns.runs} off ${ns.balls}.`);
+    add('partnership', `The current partnership is ${s(inn.partnership.runs, 'run')} off ${s(inn.partnership.balls, 'ball')}.`);
+  }
+  add('format', `This is a simulated ${m.maxOvers}-over match between ${name(m.inns[0].team)} and ${name(m.inns[0].bowlingTeam)}. ${name(m.inns[0].team)} batted first.`);
+
+  const all = m.inns.flatMap((i) => i.batters);
+  const best = Math.max(...all.map((b) => b.runs));
+  const tops = all.filter((b) => b.runs === best);
+  if (best > 0) add('top_scorer', tops.length === 1 ? `The top scorer of the match is ${tops[0].name} with ${best} off ${s(tops[0].balls, 'ball')} (${s(tops[0].fours, 'four')}, ${s(tops[0].sixes, 'six').replace('sixs', 'sixes')}).` : `The top scorers are level on ${best}: ${tops.map((t) => t.name).join(', ')}.`);
+  const bowlers = m.inns.map(bestBowler).filter(Boolean).sort((a, b) => b.wickets - a.wickets || a.runs - b.runs);
+  if (bowlers[0]) add('best_bowler', bowlers[0].wickets ? `The best bowling figures are ${bowlers[0].name}'s ${bowlers[0].wickets}/${bowlers[0].runs} in ${toOvers(bowlers[0].legal)} overs.` : 'No bowler has taken a wicket yet.');
+  const count = (f: (b: Ball) => boolean) => balls.filter(f).length;
+  add('boundaries', `The match has had ${s(count((b) => b.runs === 4), 'four')} and ${count((b) => b.runs === 6)} sixes so far.`);
+  add('dots', `There have been ${s(count((b) => b.totalRuns === 0), 'dot ball')} in the match.`);
+  const recent = balls.slice(-6);
+  if (recent.length) add('last_balls', `The last ${s(recent.length, 'ball')}: ${recent.map((b) => (b.isWicket ? 'wicket' : b.extraType ? `${b.totalRuns} (${b.extraType === 'noball' ? 'no-ball' : b.extraType === 'legbye' ? 'leg bye' : b.extraType})` : b.totalRuns)).join(', ')}.`);
+
+  m.inns.forEach((i, n) => innings(i, n + 1));
+  function innings(i: InningsState, no: number) {
+    const k = `inn${no}`;
+    const wideRuns = i.extras.wide + i.extras.noball + i.extras.bye + i.extras.legbye;
+    add(`${k}_total`, `Innings ${no}: ${name(i.team)} ${i.closed ? 'finished on' : 'are on'} ${i.runs}/${i.wickets} in ${toOvers(i.legal)} overs.`);
+    add(`${k}_extras`, `${name(i.team)} have received ${s(wideRuns, 'extra')}: ${i.extras.wide} from wides, ${i.extras.noball} from no-balls, ${i.extras.bye} byes and ${i.extras.legbye} leg byes.`);
+    if (bestBatter(i).runs > 0) add(`${k}_top`, `${name(i.team)}'s top scorer is ${bestBatter(i).name} with ${bestBatter(i).runs} off ${bestBatter(i).balls}.`);
+    i.batters.forEach((b, x) => add(`${k}_bat${x + 1}`, `${b.name} (${name(i.team)}) scored ${s(b.runs, 'run')} off ${s(b.balls, 'ball')} with ${s(b.fours, 'four')} and ${b.sixes} sixes, strike rate ${b.balls ? ((b.runs / b.balls) * 100).toFixed(1) : '0.0'}, ${b.out ? `out ${b.out}` : 'not out'}.`));
+    i.bowlers.filter((b) => b.legal + b.wides + b.noballs > 0).forEach((b, x) => add(`${k}_bowl${x + 1}`, `${b.name} (${name(i.bowlingTeam)}) has bowled ${toOvers(b.legal)} overs for ${s(b.runs, 'run')} and ${s(b.wickets, 'wicket')}, economy ${runRate(b.runs, b.legal).toFixed(2)}.`));
+    i.overs.forEach((o, x) => add(`${k}_over${x + 1}`, `Over ${x + 1} of innings ${no} ${!i.closed && x === i.overs.length - 1 && i.legal % 6 ? 'has given' : 'gave'} ${s(o.runs, 'run')} and ${s(o.wickets, 'wicket')}.`));
+    if (i.overs.length) {
+      const most = Math.max(...i.overs.map((o) => o.runs));
+      add(`${k}_best_over`, `The biggest over of innings ${no} is over ${i.overs.findIndex((o) => o.runs === most) + 1}, with ${s(most, 'run')}.`);
+    }
+    const f = i.fall.at(-1);
+    add(`${k}_last_wicket`, f ? `${name(i.team)}'s last wicket to fall was ${f.batter}, wicket ${f.wicket} at ${f.runs} runs in ${f.overs} overs.` : `${name(i.team)} have not lost a wicket.`);
+  }
+  results.slice(0, 3).forEach((r, i) => add(`past${i + 1}`, `Earlier match, ${name(r.first)} v ${name(r.second)}: ${r.text}.`));
+  return facts;
+}

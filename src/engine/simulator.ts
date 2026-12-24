@@ -42,7 +42,7 @@ export function nextBall(before: MatchState, rng: () => number = Math.random, fo
   const w = weights(s);
   const outcome = forced ?? pick(OUTCOMES, (o) => w[o], rng);
   const ball: BallFacts = {
-    innings: s.innings, over: Math.floor(inn.legal / 6), ballInOver: (inn.legal % 6) + 1,
+    innings: s.innings, over: Math.floor(inn.legal / 6) + 1, ballInOver: (inn.legal % 6) + 1,
     batter: inn.batters[inn.striker].name, nonStriker: inn.batters[inn.nonStriker].name, bowler: inn.bowlers[bowlerIndex(inn)].name,
     runs: 0, extras: 0, extraType: null, isWicket: false, wicketType: null, freeHit: s.freeHit, zone: null, angle: null, distance: null,
   };

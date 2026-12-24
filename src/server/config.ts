@@ -1,0 +1,23 @@
+const num = (v: string | undefined, d: number) => (v && Number.isFinite(Number(v)) ? Number(v) : d);
+const e = process.env;
+if (!e.DATABASE_URL) throw new Error('DATABASE_URL is not set. Copy .env.example to .env, or run "docker compose up".');
+
+export const config = {
+  production: e.NODE_ENV === 'production',
+  port: num(e.PORT, 3000),
+  databaseUrl: e.DATABASE_URL,
+  redisUrl: e.REDIS_URL || null,
+  jwtSecret: e.JWT_SECRET || null,
+  admin: e.ADMIN_EMAIL && e.ADMIN_PASSWORD ? { email: e.ADMIN_EMAIL.toLowerCase(), password: e.ADMIN_PASSWORD } : null,
+  ballIntervalMs: num(e.BALL_INTERVAL_MS, 2500),
+  maxOvers: num(e.MATCH_OVERS, 10),
+  /** Newest balls kept in memory and sent to a returning fan: more than an hour of play. */
+  replayLimit: 1500,
+  /** How long finished matches stay in the database. */
+  keepDays: num(e.KEEP_DAYS, 14),
+  ai: {
+    provider: e.AI_PROVIDER || 'gemini', key: e.AI_API_KEY || null, model: e.AI_MODEL || null, baseUrl: e.AI_BASE_URL || null,
+    minGapMs: num(e.AI_MIN_GAP_MS, 0), dailyLimit: num(e.AI_DAILY_LIMIT, 40000),
+  },
+  webOff: e.WEB === 'off',
+} as const;

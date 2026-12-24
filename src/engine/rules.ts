@@ -45,9 +45,6 @@ export function prepare(s: MatchState): MatchState {
 export const currentInnings = (s: MatchState) => s.inns[s.innings - 1];
 export const bowlerIndex = (inn: InningsState) => Math.floor(inn.legal / 6) % inn.bowlers.length;
 
-/** Has a ball of this over been bowled? A wide counts: the over has started. */
-export const overStarted = (inn: InningsState, over: number) => over < inn.overs.length;
-
 /** Applies one ball and returns the new state. The input is not changed. */
 export function applyBall(before: MatchState, ball: BallFacts): MatchState {
   const s = structuredClone(prepare(before));
@@ -55,8 +52,8 @@ export function applyBall(before: MatchState, ball: BallFacts): MatchState {
   const striker = inn.batters[inn.striker];
   const bowler = inn.bowlers[bowlerIndex(inn)];
   const over = Math.floor(inn.legal / 6);
-  if (ball.innings !== s.innings || ball.over !== over || ball.batter !== striker.name || ball.bowler !== bowler.name) {
-    throw new Error(`Ball does not follow the match: expected innings ${s.innings} over ${over} ${bowler.name} to ${striker.name}`);
+  if (ball.innings !== s.innings || ball.over !== over + 1 || ball.batter !== striker.name || ball.bowler !== bowler.name) {
+    throw new Error(`Ball does not follow the match: expected innings ${s.innings} over ${over + 1} ${bowler.name} to ${striker.name}`);
   }
   const legal = isLegal(ball);
   const total = ball.runs + ball.extras;
