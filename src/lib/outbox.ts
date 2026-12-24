@@ -5,7 +5,7 @@ import type { Bucket } from '../shared/types.ts';
 import { api, ApiError } from './api.ts';
 
 interface Base { id: string; matchId: string; userId: string; at: number }
-export type Item = Base & ({ kind: 'chat'; text: string } | { kind: 'predict'; cycle: number; innings: 1 | 2; over: number; bucket: Bucket });
+export type Item = Base & ({ kind: 'chat'; text: string; expired?: boolean } | { kind: 'predict'; cycle: number; innings: 1 | 2; over: number; bucket: Bucket });
 
 const KEY = 'coc:outbox', MAX = 20, CHAT_LIFE_MS = 15 * 60_000;
 const NONE: Item[] = [];
@@ -23,6 +23,9 @@ function write(next: Item[]) {
 export const useOutbox = () => useSyncExternalStore((fn) => { listeners.add(fn); return () => { listeners.delete(fn); }; }, read, () => NONE);
 /** Logging out leaves nothing private behind on a shared phone. */
 export const clearFor = (userId: string) => write(read().filter((i) => i.userId !== userId));
+/** A shout about a ball from 15 minutes ago makes no sense now, so it isn't sent unless the fan says so. */
+export const isExpired = (i: Item) => i.kind === 'chat' && (Boolean(i.expired) || Math.abs(Date.now() - i.at) > CHAT_LIFE_MS);
+export const sendAgain = (id: string) => write(read().map((i) => (i.id === id && i.kind === 'chat' ? { ...i, at: Date.now(), expired: false } : i)));
 export const discard = (id: string) => write(read().filter((i) => i.id !== id));
 
 /** Returns false if there is no room, so the fan can be told and nothing is dropped quietly. */
@@ -45,7 +48,11 @@ export async function flush(userId: string): Promise<string> {
   let messages = 0;
   try {
     for (const i of read().filter((x) => x.userId === userId)) {
-      if (i.kind === 'chat' && Math.abs(Date.now() - i.at) > CHAT_LIFE_MS) { discard(i.id); said.push(`“${i.text.slice(0, 30)}” was too old to send.`); continue; }
+      if (isExpired(i)) {
+        if (Math.abs(Date.now() - i.at) > 86_400_000) discard(i.id);
+        else if (i.kind === 'chat' && !i.expired) { write(read().map((x) => (x.id === i.id ? { ...i, expired: true } : x))); said.push(`“${i.text.slice(0, 30)}” expired and was not sent. You can still send it from Chat.`); }
+        continue;
+      }
       try {
         await post(i);
         discard(i.id);

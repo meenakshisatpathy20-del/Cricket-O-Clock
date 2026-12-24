@@ -34,7 +34,8 @@ export function Extras({ feed, view, delay, setDelay }: { feed: MatchFeed; view:
         <p className="mt-4 text-center font-hand text-4xl">{delay ? `${delay} seconds` : 'Live'}</p>
         <input type="range" min={0} max={90} step={5} value={delay} onChange={(e) => { setDelay(Number(e.target.value)); track('tv_sync'); }} className="mt-2 h-11 w-full accent-[var(--six)]" aria-label="Seconds to hold back" />
         <div className="flex justify-between text-sm text-muted"><span>Live</span><span>90s</span></div>
-        <p className="mt-3 text-sm text-muted">Tip: if a wicket shows here first, add more. Ask the match and Ranks always answer from the live match, and wicket alerts arrive live.</p>
+        <p className="mt-3 text-sm text-muted">Tip: if a wicket shows here first, add more. chat, Ranks and Ask are held back too.</p>
+        <p className="mt-2 text-sm font-bold">{alerts.on ? 'Your wicket alerts are on, and they arrive live. Turn them off to avoid spoilers.' : 'Wicket alerts always arrive live, so keep them off while you match your TV.'}</p>
         <button className="btn mt-4 w-full" onClick={() => setTv(false)}>Done</button>
       </Dialog>
     </div>

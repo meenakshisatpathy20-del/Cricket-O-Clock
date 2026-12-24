@@ -6,6 +6,7 @@ import type { Outcome } from '../engine/simulator.ts';
 import type { Ball, MatchState } from '../shared/types.ts';
 import { TEAMS } from '../shared/teams.ts';
 import { ballName } from '../lib/format.ts';
+import { BackToLive } from './BackToLive.tsx';
 import { Dialog } from './Dialogs.tsx';
 
 const FUTURES = 1000, SLICE = 50;
@@ -62,6 +63,7 @@ export function IfOnly({ ball, balls, state, onClose }: { ball: Ball | null; bal
   useEffect(() => { setChoice(null); setFrozen(ball && state && freeze(ball, balls, state.maxOvers)); }, [ball]);
   return (
     <Dialog open={ball !== null} title="If only…" onClose={onClose}>
+      <BackToLive balls={balls} onClose={onClose} />
       {!frozen ? <p>That match has scrolled out of memory. Try a ball from this one.</p> : <>
         <p className="text-[15px]"><b>Ball {ballName(frozen.ball)}.</b> {frozen.ball.commentary}</p>
         <p className="mb-2 mt-3 text-sm font-bold">What if instead…</p>

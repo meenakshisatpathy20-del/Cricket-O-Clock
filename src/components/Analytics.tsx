@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { watchForCrashes } from '../lib/report.ts';
 const ID = process.env.NEXT_PUBLIC_GA_ID;
 
-export function track(event: 'signup' | 'predict' | 'ask' | 'chat' | 'proof_test' | 'tv_sync' | 'take_seat' | 'play_ball' | 'invite' | 'player_vote' | 'nav_click' | 'filter_commentary' | 'copy_link' | 'scroll_depth' | 'radio', data: Record<string, string | number> = {}) {
+export function track(event: 'signup' | 'predict' | 'ask' | 'chat' | 'proof_test' | 'tv_sync' | 'take_seat' | 'play_ball' | 'invite' | 'player_vote' | 'nav_click' | 'filter_commentary' | 'copy_link' | 'scroll_depth' | 'tour' | 'radio', data: Record<string, string | number> = {}) {
   (window as any).gtag?.('event', event, data);
 }
 /** Navigation clicks and how far down a page people read. One listener each, so no other component has to know. */

@@ -41,6 +41,7 @@ export class MatchFeed {
   private listeners = new Set<() => void>();
   private socket: WebSocket | null = null;
   private queue: { at: number; event: ServerEvent }[] = [];
+  private held: { at: number; event: ServerEvent }[] = [];
   private received = 0;
   private streamId = '';
   private clockOffset = 0;
@@ -93,7 +94,10 @@ export class MatchFeed {
       if (!this.running || this.unplugged) return;
       // First visit: begin from an empty scorecard and ask for every ball of this match.
       if (!this.view.state || this.view.state.cycle < page.state.cycle - 1) this.begin(page.state);
-      this.set({ summaries: page.summaries.map((s) => ({ ...s })), results: page.results });
+      // With a TV delay, results and summaries the fan hasn't reached yet wait their turn.
+      const at = this.view.state, seen = (cycle: number, innings: number) => !this.delay || !at || cycle < at.cycle || (cycle === at.cycle && (innings < at.innings || Boolean(at.result)));
+      page.summaries.filter((s) => !seen(s.cycle, s.innings)).forEach((s) => this.hold({ type: 'innings_summary', ...s }, s.ts));
+      this.set({ summaries: page.summaries.filter((s) => seen(s.cycle, s.innings)), results: page.results.filter((r) => seen(r.cycle, 2)) });
       void this.loadSide();
     } catch (err) {
       if ((err as { status?: number }).status === 404) { this.set({ status: 'error' }); return; }
@@ -108,13 +112,22 @@ export class MatchFeed {
   private async loadSide() {
     const [board, chat, seats, players] = await Promise.allSettled([
       api<{ leaderboard: LeaderRow[]; stands: StandRow[] }>(`/api/matches/${this.matchId}/leaderboard`), api<{ messages: ChatMessage[] }>(`/api/matches/${this.matchId}/chat`), api<{ seats: Seat[] }>(`/api/matches/${this.matchId}/seats`), api<NonNullable<View['playerVotes']>>(`/api/matches/${this.matchId}/player-votes`)]);
-    if (board.status === 'fulfilled') this.set({ board: board.value.leaderboard, stands: board.value.stands });
-    if (chat.status === 'fulfilled') this.set({ chat: chat.value.messages });
+    // The table and votes would give away points from overs the fan hasn't seen; the held-back updates bring them in time.
+    if (board.status === 'fulfilled' && !this.delay) this.set({ board: board.value.leaderboard, stands: board.value.stands });
+    if (chat.status === 'fulfilled') {
+      const early = (m: ChatMessage) => this.delay > 0 && m.ts + this.clockOffset + this.delay * 1000 > Date.now();
+      this.set({ chat: chat.value.messages.filter((m) => !early(m)) });
+      chat.value.messages.filter(early).forEach((m) => this.hold({ type: 'chat', ...m }, m.ts));
+    }
     if (seats.status === 'fulfilled') this.set({ seats: seats.value.seats });
-    if (players.status === 'fulfilled') this.set({ playerVotes: players.value });
+    if (players.status === 'fulfilled' && !this.delay) this.set({ playerVotes: players.value });
+  }
+  /** Keeps something from the past until a delayed fan reaches it. Apart from the queue, so it can never block or reorder a ball. */
+  private hold(event: ServerEvent, ts: number) {
+    this.held.push({ at: ts + this.clockOffset, event });
   }
   private begin(server: MatchState) {
-    this.queue = [];
+    this.queue = []; this.held = [];
     this.received = server.startSeq;
     this.wasLive = false;
     this.set({ state: newMatch(server.cycle, server.startSeq, server.maxOvers), balls: [] });
@@ -181,6 +194,8 @@ export class MatchFeed {
   private release(replaying = false) {
     const due: ServerEvent[] = [];
     while (this.queue.length && (!this.delay || this.queue[0].at + this.delay * 1000 <= Date.now())) due.push(this.queue.shift()!.event);
+    const past = (h: { at: number }) => h.at + this.delay * 1000 <= Date.now();
+    if (this.held.some(past)) { due.push(...this.held.filter(past).map((h) => h.event)); this.held = this.held.filter((h) => !past(h)); }
     if (!due.length) return;
     const v: View = { ...this.view };
     const newBalls: Ball[] = [];

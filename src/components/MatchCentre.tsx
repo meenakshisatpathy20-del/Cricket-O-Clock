@@ -11,7 +11,7 @@ import { MatchFeed, type View } from '../lib/feed.ts';
 import { Sketch } from '../lib/sketch.ts';
 import { api, useSession } from '../lib/api.ts';
 import { plural, seconds } from '../lib/format.ts';
-import { flush, useOutbox } from '../lib/outbox.ts';
+import { flush, isExpired, useOutbox } from '../lib/outbox.ts';
 import { STANDS } from '../shared/seats.ts';
 import { Brand, Flag } from './Brand.tsx';
 import { AdminBar, AuthDialog } from './Dialogs.tsx';
@@ -26,6 +26,7 @@ import { PlayBall } from './PlayBall.tsx';
 import { FansPlayer } from './FansPlayer.tsx';
 import { PlayerCard, type Card } from './PlayerCard.tsx';
 import { MySeat } from './MySeat.tsx';
+import { Tour, useTour } from './Tour.tsx';
 import { Stadium } from './Stadium.tsx';
 import { Ask, Chat, Ranks } from './Social.tsx';
 
@@ -45,8 +46,11 @@ export function MatchCentre({ matchId }: { matchId: string }) {
   const { state, balls, status } = view, last = balls.at(-1), inn = state && currentInnings(state);
   const [news, setNews] = useState(''), [scene, setScene] = useState<Scene>('pitch'), [stand, setStand] = useState('A'), [batting, setBatting] = useState<Ball | null>(null), [changed, setChanged] = useState<Ball | null>(null);
 
-  useEffect(() => { feed.start(); return () => feed.stop(); }, [feed]);
-  useEffect(() => { feed.delay = delay; }, [feed, delay]);
+  const tour = useTour();
+
+  // A TV delay is remembered for this tab, and is set before connecting, so reloading the page spoils nothing.
+  useEffect(() => { try { feed.delay = Number(sessionStorage.getItem('coc:delay')) || 0; } catch { /* starts live */ } setDelay(feed.delay); feed.start(); return () => feed.stop(); }, [feed]);
+  const changeDelay = (s: number) => { feed.delay = s; setDelay(s); try { sessionStorage.setItem('coc:delay', String(s)); } catch { /* fine */ } };
   useEffect(() => { if ('serviceWorker' in navigator && process.env.NODE_ENV === 'production') navigator.serviceWorker.register('/sw.js').catch(() => {}); }, []);
   const ready = Boolean(state);
   useEffect(() => { if (!canvas.current) return; const s = new Sketch(canvas.current); sketch.current = s; return () => { s.destroy(); sketch.current = null; }; }, [ready]);
@@ -100,7 +104,7 @@ export function MatchCentre({ matchId }: { matchId: string }) {
   }, []);
 
   // Send what was waiting as soon as we are live, and try again while anything is left.
-  const waiting = useOutbox().filter((i) => i.userId === session?.user.id).length, [connection, setConnection] = useState(false);
+  const waiting = useOutbox().filter((i) => i.userId === session?.user.id && !isExpired(i)).length, [connection, setConnection] = useState(false);
   useEffect(() => {
     if (status !== 'live' || !waiting || !session) return;
     const send = () => void flush(session.user.id).then((said) => { if (said) setNotice(said); });
@@ -144,6 +148,7 @@ export function MatchCentre({ matchId }: { matchId: string }) {
       <main className="wrap split">
         {/* On a phone the other tabs open straight at their content; the score stays pinned above. */}
         <div className={`stage ${tab === 'Live' ? '' : 'max-[899px]:hidden'}`}>
+          {state && tour.open && <Tour canPlay={Boolean(playable)} canCut={status === 'live'} onPlay={() => setBatting(playable)} onCut={() => feed.unplug(10)} onClose={() => tour.show(false)} />}
           {state ? <>
             {/* Phones show one view at a time; wide screens keep the pitch on top. */}
             <canvas ref={canvas} className={`h-[196px] w-full min-[900px]:block ${scene === 'pitch' ? 'block' : 'hidden'}`} role="img" aria-label="Sketch of the latest ball. The commentary describes every ball in words." />
@@ -152,7 +157,7 @@ export function MatchCentre({ matchId }: { matchId: string }) {
             {scene === 'seat' && <MySeat matchId={matchId} state={state} view={view} mySeat={mySeat} stand={stand} setStand={setStand} userId={session?.user.id} onLogin={() => setLogin(true)} />}
             <div className="px-3.5 pt-3"><button className="btn w-full" disabled={!playable} onClick={() => setBatting(playable)}>Play this ball yourself</button></div>
             <Pulse state={state} last={last} /></> : <div className="bone m-3.5 h-[430px]" />}
-          <Extras feed={feed} view={view} delay={delay} setDelay={setDelay} />
+          <Extras feed={feed} view={view} delay={delay} setDelay={changeDelay} />
           {session?.user.role === 'admin' && <AdminBar matchId={matchId} />}
         </div>
         <div className="min-h-[60dvh] min-w-0 px-3.5 pb-6 pt-3">
@@ -160,7 +165,7 @@ export function MatchCentre({ matchId }: { matchId: string }) {
             {tab === 'Live' && <><Predict matchId={matchId} state={state} view={view} delayed={delay > 0} onLogin={() => setLogin(true)} />{state.innings === 2 && <FansPlayer matchId={matchId} state={state} view={view} onLogin={() => setLogin(true)} />}<Feed balls={balls} summaries={view.summaries} cycle={state.cycle} onReplay={replay} onIfOnly={setChanged} /></>}
             {tab === 'Card' && <><Scorecard state={state} balls={balls} /><FansPlayer matchId={matchId} state={state} view={view} onLogin={() => setLogin(true)} /></>}
             {tab === 'Chat' && <Chat matchId={matchId} messages={view.chat} live={status === 'live'} onLogin={() => setLogin(true)} />}
-            {tab === 'Ask' && <Ask matchId={matchId} view={view} />}
+            {tab === 'Ask' && <Ask matchId={matchId} view={view} delayed={delay > 0} />}
             {tab === 'Ranks' && <Ranks board={view.board} stands={view.stands} mySeat={mySeat} />}
           </>}
         </div>
@@ -168,7 +173,7 @@ export function MatchCentre({ matchId }: { matchId: string }) {
       <footer className="wrap px-3.5 pb-8 pt-6 text-center">
         <p className="font-hand text-xl text-muted">For hearts that beat ball by ball.</p>
         <p className="mt-2 text-sm text-muted">A simulated match with invented players. No ads, ever. Built for the Krikbuzz Live brief.</p>
-        <p className="mt-1 flex justify-center gap-5 text-[15px] font-bold"><Link className="flex min-h-11 items-center underline" href="/proof">Don’t trust us. Test us.</Link><Link className="flex min-h-11 items-center underline" href="/updates">What’s new</Link></p>
+        <p className="mt-1 flex justify-center gap-5 text-[15px] font-bold"><Link className="flex min-h-11 items-center underline" href="/proof">Don’t trust us. Test us.</Link><Link className="flex min-h-11 items-center underline" href="/updates">What’s new</Link>{!tour.open && <button className="min-h-11 underline" onClick={() => { tour.show(true); setTab('Live'); scrollTo({ top: 0 }); }}>Quick tour</button>}</p>
       </footer>
       <nav className="tabs" aria-label="Match sections"><div className="mx-auto flex max-w-[560px]">{TABS.map(([t, Icon]) => <button key={t} aria-current={t === tab ? 'page' : undefined} onClick={() => go(t)}><Icon size={23} aria-hidden />{t}</button>)}</div></nav>
       <p className="sr-only" aria-live="polite">{news}</p>

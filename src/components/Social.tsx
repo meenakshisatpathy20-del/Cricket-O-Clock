@@ -8,7 +8,7 @@ import type { ChatMessage, LeaderRow, StandRow } from '../shared/types.ts';
 import { api, ApiError, useSession } from '../lib/api.ts';
 import type { View } from '../lib/feed.ts';
 import { plural } from '../lib/format.ts';
-import { type Item, keep, post, useOutbox } from '../lib/outbox.ts';
+import { discard, isExpired, type Item, keep, post, sendAgain, useOutbox } from '../lib/outbox.ts';
 import { Shirt } from './Shirt.tsx';
 import { Invite } from './Invite.tsx';
 import { track } from './Analytics.tsx';
@@ -17,9 +17,15 @@ export function Chat({ matchId, messages, live, onLogin }: { matchId: string; me
   const session = useSession();
   const [text, setText] = useState(''), [error, setError] = useState(''), [sending, setSending] = useState(false), [wait, setWait] = useState(0);
   const list = useRef<HTMLDivElement>(null);
-  useEffect(() => { const l = list.current; if (l && l.scrollHeight - l.scrollTop - l.clientHeight < 160) l.scrollTop = l.scrollHeight; }, [messages]);
   useEffect(() => { if (wait <= 0) return; const t = setTimeout(() => setWait(wait - 1), 1000); return () => clearTimeout(t); }, [wait]);
   const waiting = useOutbox().filter((i): i is Item & { kind: 'chat' } => i.kind === 'chat' && i.matchId === matchId && i.userId === session?.user.id);
+  // Open at the newest message, then follow new ones unless the fan has scrolled up to read. Their own waiting messages always show.
+  const started = useRef(false), queued = waiting.length;
+  useEffect(() => { const l = list.current; if (l && messages && (!started.current || l.scrollHeight - l.scrollTop - l.clientHeight < 160)) { l.scrollTop = l.scrollHeight; started.current = true; } }, [messages]);
+  useEffect(() => { if (queued && list.current) list.current.scrollTop = list.current.scrollHeight; }, [queued]);
+  // Without a connection nothing else redraws the page, so check once in a while whether a message has expired.
+  const [, redraw] = useState(0);
+  useEffect(() => { if (!waiting.length) return; const t = setInterval(() => redraw((n) => n + 1), 10_000); return () => clearInterval(t); }, [waiting.length]);
   async function send(e: React.FormEvent) {
     e.preventDefault();
     if (!session) return onLogin();
@@ -40,7 +46,8 @@ export function Chat({ matchId, messages, live, onLogin }: { matchId: string; me
         {messages === null && [1, 2, 3].map((i) => <li key={i} className="bone h-11" />)}
         {messages?.length === 0 && <li className="py-8 text-center text-muted"><span className="font-hand text-2xl text-ink">Quiet in the stands…</span><br />Be the first to shout.</li>}
         {messages?.map((m) => <li key={m.id}><Shirt shirt={m.shirt} size={22} /> <b className={`text-[15px] ${m.userId === session?.user.id ? 'text-four' : ''}`}>{m.userId === session?.user.id ? 'You' : m.name}</b> <time className="text-xs text-muted" dateTime={new Date(m.ts).toISOString()}>{new Date(m.ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</time><p className="break-words">{m.text}</p></li>)}
-        {waiting.map((i) => <li key={i.id} className="text-muted"><b className="text-[15px]">You</b> <span className="text-xs">waiting to send</span><p className="break-words">{i.text}</p></li>)}
+        {waiting.map((i) => <li key={i.id} className="text-muted"><b className="text-[15px]">You</b> <span className={`text-xs ${isExpired(i) ? 'font-bold text-danger' : ''}`}>{isExpired(i) ? 'Expired (not sent)' : 'waiting to send'}</span><p className="break-words">{i.text}</p>
+          {isExpired(i) && <div className="mt-1 flex gap-2"><button className="chip" onClick={() => sendAgain(i.id)}>Send it now</button><button className="chip" onClick={() => discard(i.id)}>Remove</button></div>}</li>)}
       </ol></div>
       <form className="mt-4 flex gap-2" onSubmit={send}>
         <input className="field" aria-label="Your message" placeholder={session ? 'Shout something' : 'Join in to chat'} maxLength={280} value={text} onChange={(e) => setText(e.target.value)} autoComplete="off" enterKeyHint="send" />
@@ -54,14 +61,14 @@ export function Chat({ matchId, messages, live, onLogin }: { matchId: string; me
 interface Answer { answer: string; answered: boolean; evidence: string[]; source: 'ai' | 'facts' | 'phone' }
 const QUESTIONS = ['Who is the top scorer?', 'Who is winning?', 'Who has the most wickets?', 'What happened in the last over?', 'How many sixes?', 'Who won the 1983 World Cup?'];
 
-export function Ask({ matchId, view }: { matchId: string; view: View }) {
+export function Ask({ matchId, view, delayed }: { matchId: string; view: View; delayed: boolean }) {
   const [q, setQ] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState(''), [listening, setListening] = useState(false), [canListen, setCanListen] = useState(false);
   const [log, setLog] = useState<{ q: string; a: Answer }[]>([]);
   useEffect(() => setCanListen('SpeechRecognition' in window || 'webkitSpeechRecognition' in window), []);
   async function ask(question: string, aloud = false) {
     if (question.trim().length < 2 || busy) return;
-    if (view.status !== 'live' && view.state) {
-      // No internet: the same facts and rules the server uses, worked out on this phone from the balls it has.
+    if ((view.status !== 'live' || delayed) && view.state) {
+      // No internet, or a TV delay where the live answer would spoil it: the same facts and rules the server uses, worked out on this phone from the balls it has.
       const s = view.state, facts = matchFacts(question, s, buildFacts(s, view.balls.filter((b) => b.cycle === s.cycle), view.results)).map((f) => f.text);
       setQ(''); setError('');
       setLog((l) => [{ q: question, a: { answer: facts.join(' ') || REFUSAL, answered: facts.length > 0, evidence: facts, source: 'phone' as const } }, ...l].slice(0, 6));
@@ -85,7 +92,7 @@ export function Ask({ matchId, view }: { matchId: string; view: View }) {
   }
   return (
     <section className="pt-3" aria-label="Ask the match">
-      <h2>Ask the match</h2><p className="mb-3 text-[15px] text-muted">Every number comes from the balls bowled. If the scorebook doesn’t know, neither do we.</p>
+      <h2>Ask the match</h2><p className="mb-3 text-[15px] text-muted">Every number comes from the balls bowled. If the scorebook doesn’t know, neither do we.{delayed && ' While you match your TV, answers stop at the ball you’re watching.'}</p>
       <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void ask(q); }}>
         <input className="field" aria-label="Your question" placeholder="How many runs did…" maxLength={300} value={q} onChange={(e) => setQ(e.target.value)} enterKeyHint="search" />
         {canListen && <button type="button" className="chip !px-3" aria-pressed={listening} aria-label={listening ? 'Listening' : 'Ask by voice'} onClick={listen} disabled={listening || busy}><Mic size={20} aria-hidden /></button>}

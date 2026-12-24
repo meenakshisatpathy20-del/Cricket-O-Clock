@@ -8,6 +8,7 @@ import { swing } from '../engine/ifonly.ts';
 import type { Outcome } from '../engine/simulator.ts';
 import { ballName, plural } from '../lib/format.ts';
 import { track } from './Analytics.tsx';
+import { BackToLive } from './BackToLive.tsx';
 import { Dialog } from './Dialogs.tsx';
 import { freeze, type Frozen, Futures } from './IfOnly.tsx';
 
@@ -78,6 +79,7 @@ export function PlayBall({ ball, balls, state, onClose }: { ball: Ball | null; b
   const real = frozen?.ball, did = real && (real.isWicket ? `was out ${real.wicketType}` : real.runs ? `made ${real.runs}` : 'didn’t score');
   return (
     <Dialog open={ball !== null} title="Play this ball" onClose={onClose}>
+      <BackToLive balls={balls} onClose={onClose} />
       {!frozen || !real ? <p>This match is still loading. Try again in a moment.</p> : <>
         <p className="text-[15px]">You’re <b>{real.batter}</b>, facing <b>{real.bowler}</b>. {TEAMS[currentInnings(frozen.at).team].name} {currentInnings(frozen.at).runs}/{currentInnings(frozen.at).wickets}, ball {ballName(real)}{frozen.at.freeHit ? ', and it’s a free hit' : ''}.</p>
         <canvas ref={canvas} className="mx-auto mt-3 block w-full max-w-[380px] touch-manipulation rounded-xl" style={{ aspectRatio: `${W} / ${H}` }} onPointerDown={(e) => { if (phase === 'bowling') hit(e.nativeEvent); }} role="img" aria-label="The ball comes towards you. Hit it when it reaches the ring." />
