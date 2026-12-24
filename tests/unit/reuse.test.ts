@@ -22,14 +22,13 @@ describe('reusing an AI line', () => {
   });
   it('is not fooled by a special hyphen in a place name', () => {
     expect(dress({ ball: ball({}), text: 'Tom Hartigan hits a four towards long\u2011off.' }, now)).toBeNull();
-    const six = { runs: 6, totalRuns: 6 };
-    remember(ball(six), 'Tom Hartigan lifts a six over long\u2011on.');
-    expect(reuse({ ...now, ...six })).toBe('Harry Nashe lifts a six over cover.');
+    expect(dress({ ball: ball({ runs: 6, totalRuns: 6 }), text: 'Tom Hartigan lifts a six over long on.' }, { ...now, runs: 6, totalRuns: 6 })).toBeNull();
   });
   it('only uses a line from the same kind of ball, and not twice in a row', () => {
     remember(ball({}), 'Tom Hartigan hits a four to long-on.');
-    expect(reuse({ ...now, runs: 1, totalRuns: 1 })).toBeNull();
-    expect(reuse(now)).toBe('Harry Nashe hits a four to cover.');
-    expect(reuse(now)).toBeNull();
+    const lines = Array.from({ length: 30 }, () => reuse(now)!);
+    expect(new Set(lines).size).toBe(30);
+    expect([...lines, ...Array.from({ length: 10 }, () => reuse(now)!)]).toContain('Harry Nashe hits a four to cover.');
+    expect(reuse({ ...now, runs: 1, totalRuns: 1 })).not.toMatch(/four/i);
   });
 });

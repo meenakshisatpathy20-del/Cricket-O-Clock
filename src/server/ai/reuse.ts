@@ -1,5 +1,6 @@
 // AI lines that passed our checks are kept and used again for the same kind of ball, with the new names, place and score.
 // It costs no AI request, so commentary carries on when the day's free requests are gone. Every reused line is checked again.
+import { readFileSync } from 'node:fs';
 import { desc, eq } from 'drizzle-orm';
 import type { Ball } from '../../shared/types.ts';
 import { db, schema as t } from '../db/index.ts';
@@ -7,11 +8,15 @@ import { toBall } from '../store.ts';
 import { checkCommentary, plainHyphens } from './check.ts';
 import { factsOf } from './commentary.ts';
 
-interface Line { text: string; ball: Ball }
+/** A line about a real ball, or, with no ball, one from the library with gaps to fill. */
+interface Line { text: string; ball: Ball | null }
 const PER_KIND = 60;
 let bank = new Map<string, Line[]>();
 /** Only a line about the same kind of ball can fit: a six for a six, caught for caught. */
-const kindOf = (b: Ball) => [b.runs, b.extras, b.extraType, b.wicketType, b.freeHit, Boolean(b.zone)].join();
+export const kindOf = (b: Ball) => [b.runs, b.extras, b.extraType, b.wicketType, Boolean(b.zone)].join();
+/** Written with AI before launch, for every kind of ball, so a new server never runs out. The gaps are filled for each ball. */
+export const library: Record<string, string[]> = JSON.parse(readFileSync(new URL('./library.json', import.meta.url), 'utf8'));
+const starters = (b: Ball): Line[] => (library[kindOf(b)] ?? []).map((text) => ({ text, ball: null }));
 
 export function remember(ball: Ball, line: string, to = bank) {
   const text = plainHyphens(line);
@@ -27,8 +32,15 @@ export async function loadLines() {
   bank = fresh;
 }
 
+/** Fills the gaps in a library line, then checks it like a new line. */
+export function fill(line: string, b: Ball): { text: string; problem: string | null } {
+  const gaps: Record<string, string> = { batter: b.batter, bowler: b.bowler, place: b.zone ?? '?', score: `${b.score.runs}/${b.score.wickets}` };
+  const text = line.replace(/\{(\w+)\}/g, (_, gap) => gaps[gap] ?? '?'), said = text.charAt(0).toUpperCase() + text.slice(1);
+  return { text: said, problem: said.includes('?') ? 'has a gap that does not fit' : checkCommentary(said, b, factsOf(b), false) };
+}
 /** Rewrites a line about one ball for another. Returns null if it doesn't fit. */
 export function dress({ text, ball: from }: Line, to: Ball): string | null {
+  if (!from) { const r = fill(text, to); return r.problem ? null : r.text; }
   const swap = new Map<string, string>();
   const add = (a: string, b: string) => { const k = a.toLowerCase(); if (swap.has(k) && swap.get(k) !== b) return false; swap.set(k, b); return true; };
   for (const who of ['batter', 'bowler'] as const) {
@@ -43,13 +55,15 @@ export function dress({ text, ball: from }: Line, to: Ball): string | null {
   return checkCommentary(line, to, factsOf(to)) ? null : line;
 }
 
-const lately: string[] = [];
-/** A line for this ball that hasn't been heard in a while, or null if we have none that fits. */
+/** When each line was last used, so the ones fans heard longest ago come round first. */
+const heard = new Map<string, number>();
+let turn = 0;
+/** A line that fits this ball, preferring lines not heard yet. Null if none fits, and the built-in line stays. */
 export function reuse(ball: Ball): string | null {
-  const lines = (bank.get(kindOf(ball)) ?? []).filter((l) => !lately.includes(l.text));
-  while (lines.length) {
-    const [pick] = lines.splice(Math.floor(Math.random() * lines.length), 1), text = dress(pick, ball);
-    if (text) { lately.push(pick.text); if (lately.length > 40) lately.shift(); return text; }
+  const lines = [...(bank.get(kindOf(ball)) ?? []), ...starters(ball)].map((l) => ({ l, order: heard.get(l.text) ?? -Math.random() })).sort((a, b) => a.order - b.order);
+  for (const { l } of lines) {
+    const text = dress(l, ball);
+    if (text) { heard.set(l.text, ++turn); return text; }
   }
   return null;
 }
