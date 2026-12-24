@@ -14,7 +14,7 @@ The match is simulated, runs all day and never ends. Countries are real, players
 2. Tap a range under **Runs in over…**, then **Play as a guest**. Wait for the over to finish and read your receipt.
 3. Tap **Pull the plug**. The connection is cut for 10 seconds, then you're told exactly what you missed.
 4. In **Ask**, try "Who is the top scorer?" and then "Who won the 1983 World Cup?"
-5. Open **[/proof](src/components/Proof.tsx)** ("Don't trust us. Test us.") and run the 50-fan test in your own browser.
+5. Open **/proof** ("Don't trust us. Test us.") and run the 50-fan test in your own browser.
 
 ## What makes it different
 
