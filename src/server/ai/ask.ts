@@ -40,7 +40,7 @@ const KNOWN = new Set(Object.values(TEAMS).flatMap((t) => [t.name, t.code, ...t.
 export function matchFacts(question: string, m: MatchState, facts: Fact[]): Fact[] {
   const q = question.toLowerCase().replace(/[’]/g, "'");
   const get = (...ids: string[]) => facts.filter((f) => ids.includes(f.id));
-  if (/\b(1[89]|20)\d\d\b|world cup|\bipl\b|breakfast|weather|\bodi\b|test match|yesterday|tomorrow|career|history/.test(q)) return [];
+  if (/\b(1[89]|20)\d\d\b|world cup|\bipl\b|breakfast|weather|\bodi\b|test match|yesterday|tomorrow|career|history|\bfast(er|est)?\b|speed|km\/?h|\bmph\b|colou?r|umpire|\bage\b|how old/.test(q)) return [];
   // A capitalised word in mid-sentence that we don't know is probably a real person or place.
   const strangers = [...question.matchAll(/(?<=[\p{Ll}\d,'’] )\p{Lu}\p{Ll}{2,}/gu)].map((x) => x[0].toLowerCase()).filter((w) => !KNOWN.has(w) && !/^(who|what|how|when|which|over|innings|run|rate|match|wicket|score|team)/.test(w));
   if (strangers.length) return [];

@@ -9,7 +9,7 @@ import { track } from './Analytics.tsx';
 export function Chat({ matchId, messages, onLogin }: { matchId: string; messages: ChatMessage[] | null; onLogin: () => void }) {
   const session = useSession();
   const [text, setText] = useState(''), [error, setError] = useState(''), [sending, setSending] = useState(false), [wait, setWait] = useState(0);
-  const list = useRef<HTMLOListElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   useEffect(() => { const l = list.current; if (l && l.scrollHeight - l.scrollTop - l.clientHeight < 160) l.scrollTop = l.scrollHeight; }, [messages]);
   useEffect(() => { if (wait <= 0) return; const t = setTimeout(() => setWait(wait - 1), 1000); return () => clearTimeout(t); }, [wait]);
   async function send(e: React.FormEvent) {
@@ -24,11 +24,11 @@ export function Chat({ matchId, messages, onLogin }: { matchId: string; messages
   }
   return (
     <section className="pt-3" aria-label="Fan chat">
-      <ol ref={list} className="grid max-h-[52dvh] content-start gap-3 overflow-y-auto pr-1" role="log" aria-label="Messages" tabIndex={0}>
+      <div ref={list} className="max-h-[52dvh] overflow-y-auto pr-1" role="log" aria-label="Messages" tabIndex={0}><ol className="grid gap-3">
         {messages === null && [1, 2, 3].map((i) => <li key={i} className="bone h-11" />)}
         {messages?.length === 0 && <li className="py-8 text-center text-muted"><span className="font-hand text-2xl text-ink">Quiet in the stands…</span><br />Be the first to shout.</li>}
         {messages?.map((m) => <li key={m.id}><b className={`text-[15px] ${m.userId === session?.user.id ? 'text-four' : ''}`}>{m.userId === session?.user.id ? 'You' : m.name}</b> <time className="text-xs text-muted" dateTime={new Date(m.ts).toISOString()}>{new Date(m.ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</time><p className="break-words">{m.text}</p></li>)}
-      </ol>
+      </ol></div>
       <form className="mt-4 flex gap-2" onSubmit={send}>
         <input className="field" aria-label="Your message" placeholder={session ? 'Shout something' : 'Join in to chat'} maxLength={280} value={text} onChange={(e) => setText(e.target.value)} autoComplete="off" enterKeyHint="send" />
         <button className="btn" disabled={sending || wait > 0}><Send size={18} aria-hidden /> {sending ? 'Sending' : session ? 'Send' : 'Join'}</button>

@@ -1,0 +1,25 @@
+// Checks every screen with axe (WCAG A and AA) in both themes. Run with a server up: node tests/a11y.cjs http://localhost:3000
+const { chromium } = require('playwright');
+const axe = require.resolve('axe-core/axe.min.js');
+(async () => {
+  const base = process.argv[2] ?? 'http://localhost:3000', browser = await chromium.launch(), found = new Map();
+  let screens = 0;
+  await Promise.all(['night', 'day'].map(async (theme) => {
+    const page = await (await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' })).newPage();
+    await page.addInitScript((t) => localStorage.setItem('coc:theme', t), theme);
+    const check = async (name) => {
+      await page.addScriptTag({ path: axe });
+      const r = await page.evaluate(() => window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }));
+      screens++;
+      for (const v of r.violations) for (const n of v.nodes) found.set(`${v.id} | ${n.html.slice(0, 130)}`, `${name}: ${(n.any[0]?.message ?? v.help).slice(0, 200)}`);
+    };
+    await page.goto(base); await page.waitForSelector('[data-testid=score]'); await page.waitForTimeout(3000);
+    for (const tab of ['Live', 'Card', 'Chat', 'Ask', 'Ranks']) { await page.click(`nav button:has-text("${tab}")`); await page.waitForTimeout(200); await check(`${theme} ${tab}`); }
+    await page.click('[aria-label="Join or log in"]'); await check(`${theme} login`);
+    for (const p of ['/proof', '/updates']) { await page.goto(base + p); await page.waitForTimeout(800); await check(theme + p); }
+  }));
+  await browser.close();
+  for (const [k, v] of found) console.log(`${k}\n   ${v}`);
+  console.log(`${screens} screens checked, ${found.size} problems`);
+  process.exit(found.size ? 1 : 0);
+})();

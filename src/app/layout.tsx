@@ -5,8 +5,9 @@ import '@fontsource/plus-jakarta-sans/latin-800.css';
 import '@fontsource/kalam/latin-700.css';
 import './globals.css';
 import { Analytics } from '../components/Analytics.tsx';
+import { site } from '../lib/site.ts';
 
-const site = process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000';
+
 export const metadata: Metadata = {
   metadataBase: new URL(site),
   title: { default: "Cricket O'Clock: live cricket match centre", template: "%s | Cricket O'Clock" },

@@ -22,7 +22,7 @@ export function Extras({ feed, view, delay, setDelay }: { feed: MatchFeed; view:
   }
   return (
     <div className="px-3.5 pt-3">
-      <div className="scroller" role="group" aria-label="Match options">
+      <div className="scroller min-[900px]:flex-wrap" role="group" aria-label="Match options">
         <button className="chip" aria-pressed={delay > 0} onClick={() => setTv(true)}><Tv size={18} aria-hidden />{delay ? `${delay}s behind, no spoilers` : 'Match my TV'}</button>
         <button className="chip" aria-pressed={radio} onClick={toggleRadio}><Radio size={18} aria-hidden />Radio</button>
         <button className="chip" aria-pressed={alerts.on} onClick={alerts.toggle}><Bell size={18} aria-hidden />Wicket alerts</button>

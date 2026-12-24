@@ -29,5 +29,7 @@ export function matchPulse(s: MatchState, lastBallRuns = 0, lastWasWicket = fals
   const left = s.maxOvers * 6 - inn.legal;
   const close = 1 - Math.abs(winChance(s) - 50) / 50;
   const late = clamp(1 - left / (s.maxOvers * 3), 0, 1) * (s.innings === 2 ? 1 : 0.5);
-  return Math.round(66 + close * 32 + late * 28 + (lastWasWicket || lastBallRuns === 6 ? 14 : lastBallRuns === 4 ? 8 : 0));
+  // Two level teams at the start is not tense yet; two level teams near the end is.
+  const played = (s.innings - 1) / 2 + inn.legal / (s.maxOvers * 12);
+  return Math.round(66 + close * (10 + 24 * played) + late * 28 + (lastWasWicket || lastBallRuns === 6 ? 14 : lastBallRuns === 4 ? 8 : 0));
 }

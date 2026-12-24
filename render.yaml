@@ -1,0 +1,32 @@
+# Render blueprint: New > Blueprint > choose this repo. It asks for the two secrets marked "sync: false".
+services:
+  - type: web
+    name: cricket-oclock
+    runtime: node
+    region: singapore
+    plan: starter
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: node --import tsx src/server/index.ts
+    healthCheckPath: /api/health
+    maxShutdownDelaySeconds: 30
+    envVars:
+      - { key: NODE_VERSION, value: '22' }
+      - { key: NODE_ENV, value: production }
+      - { key: DATABASE_URL, fromDatabase: { name: cricket-oclock-db, property: connectionString } }
+      - { key: REDIS_URL, fromService: { type: keyvalue, name: cricket-oclock-redis, property: connectionString } }
+      - { key: JWT_SECRET, generateValue: true }
+      - { key: ADMIN_EMAIL, value: admin@cricketoclock.app }
+      - { key: ADMIN_PASSWORD, sync: false }
+      - { key: AI_PROVIDER, value: gemini }
+      - { key: AI_API_KEY, sync: false }
+  - type: keyvalue
+    name: cricket-oclock-redis
+    region: singapore
+    plan: free
+    ipAllowList: []
+databases:
+  - name: cricket-oclock-db
+    region: singapore
+    plan: basic-256mb
+    postgresMajorVersion: '16'
+    ipAllowList: []

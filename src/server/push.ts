@@ -6,6 +6,7 @@ import { TEAMS } from '../shared/teams.ts';
 import { currentInnings } from '../engine/rules.ts';
 import { db, schema as t, settingOr } from './db/index.ts';
 import { room } from './hub.ts';
+import { site } from '../lib/site.ts';
 
 // We send requests to the address a browser gives us, so only real push services are accepted.
 const PUSH_HOSTS = /^(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|web\.push\.apple\.com|[a-z0-9-]+\.notify\.windows\.com)$/;
@@ -30,6 +31,6 @@ export async function sendWicketAlerts(ball: Ball) {
   const team = TEAMS[currentInnings(room(ball.matchId)!.state).team].name;
   const body = JSON.stringify({ title: `OUT! ${ball.batter}, ${ball.wicketType}`, body: `${team} ${ball.score.runs}/${ball.score.wickets} (${ball.score.overs})`, url: `/match/${ball.matchId}` });
   await Promise.allSettled(subs.map((s) => webpush.sendNotification({ endpoint: s.endpoint, keys: s.keys }, body, {
-    TTL: 60, timeout: 5000, vapidDetails: { subject: 'https://cricket-oclock.onrender.com', ...keys },
+    TTL: 60, timeout: 5000, vapidDetails: { subject: site.startsWith('https://') ? site : 'https://example.com', ...keys },
   }).catch((err) => { if (err.statusCode === 404 || err.statusCode === 410) return removePush(s.endpoint); throw err; })));
 }

@@ -41,7 +41,7 @@ export function Feed({ balls, summaries, cycle, onReplay }: { balls: Ball[]; sum
         <ol className="feed">
           {shown.slice(0, count).map((b) => (
             <li key={b.seq} className={kind(b)}>
-              <button onClick={() => onReplay(b)} aria-label={`${ballName(b)}. ${b.commentary ?? ''} Watch the sketch again.`}>
+              <button onClick={() => onReplay(b)} title="Watch the sketch again">
                 <span className="text-[15px] text-muted">{ballName(b)}</span><span className={`ball justify-self-start ${kind(b)}`}>{mark(b)}</span>
                 <span><p>{b.commentary}</p>{special.has(b.seq) && <span className="text-sm font-bold text-six">★ {special.get(b.seq)}</span>}{b.commentarySource === 'ai' && <span className="ml-0 text-xs text-muted"> AI, fact-checked</span>}</span>
               </button>

@@ -14,7 +14,7 @@ function OverClock({ balls, stopped }: { balls: Ball[]; stopped: boolean }) {
     <svg viewBox="-1 -1 82 82" className={`clock ${stopped ? 'stopped' : ''}`} role="img" aria-label={`Over clock: ${over.length} of 6 legal balls bowled`}>
       {Array.from({ length: 6 }, (_, i) => {
         const a = ((i * 60 + 30 - 90) * Math.PI) / 180, x = Math.round((40 + 31 * Math.cos(a)) * 10) / 10, y = Math.round((40 + 31 * Math.sin(a)) * 10) / 10, b = over[i];
-        return <g key={i}><circle cx={x} cy={y} r="7.5" className={`slot ${b ? `on ${kind(b)}` : ''}`} />{b && <text x={x} y={y + 3.6} className={kind(b)}>{mark(b)}</text>}</g>;
+        return <g key={i}><circle cx={x} cy={y} r="7.5" className={`slot ${b ? `on ${kind(b)}` : ''}`} />{b && <text x={x} y={y + 3.6} className={kind(b)}>{b.extraType ? b.extras : mark(b)}</text>}</g>;
       })}
       <g className="face"><circle cx="40" cy="40" r="20" fill="#b91c33" stroke="var(--text)" strokeWidth="2" /><path d="M29 24q9 16 0 32M51 24q-9 16 0 32" stroke="#fff" strokeWidth="1.6" strokeDasharray="2.5 2.5" fill="none" /></g>
       <g className="hand" style={{ transform: `rotate(${turn}deg)` }}><path d="M40 42V29" stroke="var(--text)" strokeWidth="3" strokeLinecap="round" /><path d="M40 30V19" stroke="#e5b567" strokeWidth="6" strokeLinecap="round" /></g>
@@ -54,7 +54,7 @@ export function Pulse({ state, last }: { state: MatchState; last?: Ball }) {
     <section aria-label="Match situation" className="px-3.5 pt-3">
       <p className="mb-2 flex items-center gap-[7px] text-[15px]" title="Worked out from the match situation. Not a real heart rate.">
         <svg viewBox="0 0 24 24" className="heart size-[22px]" aria-hidden="true"><path d="M12 20C3 14 3 5 8 5q3 0 4 3 1-3 4-3c5 0 5 9-4 15z" /></svg>
-        Match pulse <b className="text-lg font-extrabold">{beat}</b><span className="truncate">{beat < 84 ? 'Settle in' : beat < 106 ? 'It’s building' : 'Hearts racing!'}</span>
+        <span className="whitespace-nowrap">Match pulse</span> <b className="text-lg font-extrabold">{beat}</b><span className="hidden truncate min-[360px]:inline">{beat < 84 ? 'Settle in' : beat < 106 ? 'It’s building' : 'Hearts racing!'}</span>
         <svg viewBox="0 0 120 24" className="ml-auto h-6 w-24 flex-none" aria-hidden="true"><path className="trace" pathLength="100" d="M0 13h18l4-4 4 4h6l4-11 6 20 5-9h20l4-4 4 4h6l4-11 6 20 5-9h20" /></svg>
       </p>
       <div className="h-2.5 overflow-hidden rounded-full ring-1 ring-control" style={{ background: 'var(--b)' }}><div className="h-full border-r-[3px] border-bg transition-[width] duration-500" style={{ width: `${p}%`, background: 'var(--a)' }} /></div>

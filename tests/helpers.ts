@@ -27,11 +27,12 @@ export class Client {
   messages: any[] = [];
   balls: Ball[] = [];
   arrived: number[] = [];
+  welcomedAt = 0;
   private constructor(readonly socket: WebSocket) {}
   static open(base: string, matchId: string, since?: number): Promise<Client> {
     const socket = new WebSocket(`${base.replace(/^http/, 'ws')}/ws?matchId=${matchId}${since === undefined ? '' : `&since=${since}`}`);
     const c = new Client(socket);
-    socket.on('message', (d) => { const m = JSON.parse(String(d)); c.messages.push(m); if (m.type === 'ball') { c.balls.push(m); c.arrived.push(Date.now() - m.ts); } });
+    socket.on('message', (d) => { const m = JSON.parse(String(d)); c.messages.push(m); if (m.type === 'welcome') c.welcomedAt = Date.now(); if (m.type === 'ball') { c.balls.push(m); c.arrived.push(Date.now() - m.ts); } });
     return new Promise((resolve, reject) => { socket.on('open', () => resolve(c)); socket.on('error', reject); });
   }
   get last() { return this.balls.at(-1)?.seq ?? 0; }

@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
-import { ChartNoAxesColumn, CircleUserRound, Contrast, MessageCircle, MessageCircleQuestion, ScrollText, Volleyball } from 'lucide-react';
+import { ChartNoAxesColumn, CircleUserRound, Contrast, MessageCircle, MessageCircleQuestion, ScrollText } from 'lucide-react';
 import type { Ball } from '../shared/types.ts';
 import { FIXTURES, TEAMS } from '../shared/teams.ts';
 import { currentInnings } from '../engine/rules.ts';
@@ -19,7 +19,8 @@ import { Pulse, Scoreboard } from './Scoreboard.tsx';
 import { Scorecard } from './Scorecard.tsx';
 import { Ask, Chat, Ranks } from './Social.tsx';
 
-const TABS = [['Live', Volleyball], ['Card', ScrollText], ['Chat', MessageCircle], ['Ask', MessageCircleQuestion], ['Ranks', ChartNoAxesColumn]] as const;
+const BallIcon = ({ size }: { size?: number }) => <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M8 4.5q4 7.5 0 15M16 4.5q-4 7.5 0 15" /></svg>;
+const TABS = [['Live', BallIcon], ['Card', ScrollText], ['Chat', MessageCircle], ['Ask', MessageCircleQuestion], ['Ranks', ChartNoAxesColumn]] as const;
 type Tab = (typeof TABS)[number][0];
 const STATUS: Record<View['status'], string> = { loading: 'Connecting', live: 'Live', syncing: 'Catching up', reconnecting: 'Reconnecting', offline: 'Offline', error: 'Not found' };
 
@@ -28,7 +29,7 @@ export function MatchCentre({ matchId }: { matchId: string }) {
   const view = useSyncExternalStore(feed.subscribe, feed.snapshot, feed.snapshot);
   const session = useSession();
   const [tab, setTab] = useState<Tab>('Live'), [login, setLogin] = useState(false), [account, setAccount] = useState(false), [delay, setDelay] = useState(0);
-  const canvas = useRef<HTMLCanvasElement>(null), sketch = useRef<Sketch | null>(null), panel = useRef<HTMLDivElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null), sketch = useRef<Sketch | null>(null);
   const { state, balls, status } = view, last = balls.at(-1), inn = state && currentInnings(state);
   const [news, setNews] = useState('');
 
@@ -52,7 +53,7 @@ export function MatchCentre({ matchId }: { matchId: string }) {
   const bat = TEAMS[inn?.team ?? 'IND'], bowl = TEAMS[inn?.bowlingTeam ?? 'AUS'], stripes = bat.stripes;
   const colours = { '--a': bat.accent, '--b': bowl.accent, '--f1': stripes[0], '--f2': stripes[1], '--f3': stripes[2], '--beat': `${state ? (60 / matchPulse(state, last?.runs, last?.isWicket)).toFixed(2) : 0.8}s` } as React.CSSProperties;
   const cut = status === 'reconnecting' || status === 'offline';
-  const go = (t: Tab) => { setTab(t); if (panel.current && scrollY > panel.current.offsetTop - 190) scrollTo({ top: panel.current.offsetTop - 190 }); };
+  const go = (t: Tab) => { setTab(t); scrollTo({ top: Math.min(scrollY, 114) }); };
   const replay = (b: Ball) => { sketch.current?.play(b); if (scrollY > 200) scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); };
   const flip = () => { const day = document.documentElement.classList.toggle('daylight'); try { localStorage.setItem('coc:theme', day ? 'day' : 'night'); } catch { /* fine */ } };
 
@@ -74,12 +75,13 @@ export function MatchCentre({ matchId }: { matchId: string }) {
         </div>
       </header>
       <main className="wrap split">
-        <div className="stage">
+        {/* On a phone the other tabs open straight at their content; the score stays pinned above. */}
+        <div className={`stage ${tab === 'Live' ? '' : 'max-[899px]:hidden'}`}>
           {state ? <><canvas ref={canvas} className="block h-[196px] w-full" role="img" aria-label="Sketch of the latest ball. The commentary describes every ball in words." /><Pulse state={state} last={last} /></> : <div className="bone m-3.5 h-[180px]" />}
           <Extras feed={feed} view={view} delay={delay} setDelay={setDelay} />
           {session?.user.role === 'admin' && <AdminBar matchId={matchId} />}
         </div>
-        <div ref={panel} className="min-h-[60dvh] min-w-0 px-3.5 pb-6 pt-3">
+        <div className="min-h-[60dvh] min-w-0 px-3.5 pb-6 pt-3">
           {!state ? <div className="grid gap-3"><div className="bone h-32" />{[1, 2, 3, 4].map((i) => <div key={i} className="bone h-10" />)}</div> : <>
             {tab === 'Live' && <><Predict matchId={matchId} state={state} view={view} delayed={delay > 0} onLogin={() => setLogin(true)} /><Feed balls={balls} summaries={view.summaries} cycle={state.cycle} onReplay={replay} /></>}
             {tab === 'Card' && <Scorecard state={state} balls={balls} />}

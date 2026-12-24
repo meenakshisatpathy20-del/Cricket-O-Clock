@@ -1,0 +1,23 @@
+# docker compose up --build   then open http://localhost:3000 (second server on http://localhost:3001)
+x-app: &app
+  build: .
+  environment:
+    DATABASE_URL: postgres://cricket:cricket@db:5432/cricket
+    REDIS_URL: redis://redis:6379
+    ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@cricketoclock.app}
+    ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+    AI_PROVIDER: ${AI_PROVIDER:-gemini}
+    AI_API_KEY: ${AI_API_KEY:-}
+  depends_on:
+    db: { condition: service_healthy }
+    redis: { condition: service_started }
+services:
+  app1: { <<: *app, ports: ['3000:3000'] }
+  app2: { <<: *app, ports: ['3001:3000'] }
+  redis: { image: 'redis:7-alpine' }
+  db:
+    image: postgres:16-alpine
+    environment: { POSTGRES_USER: cricket, POSTGRES_PASSWORD: cricket, POSTGRES_DB: cricket }
+    volumes: ['data:/var/lib/postgresql/data']
+    healthcheck: { test: ['CMD-SHELL', 'pg_isready -U cricket'], interval: 2s, retries: 20 }
+volumes: { data: {} }
