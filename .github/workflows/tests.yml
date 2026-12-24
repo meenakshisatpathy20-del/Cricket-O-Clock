@@ -20,3 +20,16 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run test:contract
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up --build --detach
+      - name: Both servers answer and share one match
+        run: |
+          for port in 3000 3001; do curl --fail --silent --retry 40 --retry-delay 2 --retry-all-errors localhost:$port/api/health; done
+          curl --fail --silent localhost:3000/ | grep -q "Cricket O"
+          sleep 6
+          curl --fail --silent localhost:3001/api/matches/demo/verify | grep '"ok":true'
+      - if: failure()
+        run: docker compose logs --tail 60
