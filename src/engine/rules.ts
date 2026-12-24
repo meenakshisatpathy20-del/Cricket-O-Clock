@@ -46,8 +46,11 @@ export const currentInnings = (s: MatchState) => s.inns[s.innings - 1];
 export const bowlerIndex = (inn: InningsState) => Math.floor(inn.legal / 6) % inn.bowlers.length;
 
 /** Applies one ball and returns the new state. The input is not changed. */
-export function applyBall(before: MatchState, ball: BallFacts): MatchState {
-  const s = structuredClone(prepare(before));
+export const applyBall = (before: MatchState, ball: BallFacts): MatchState => advance(structuredClone(before), ball);
+
+/** The same, but changes the state it is given. Much faster, for playing out thousands of imagined balls. */
+export function advance(before: MatchState, ball: BallFacts): MatchState {
+  const s = prepare(before);
   const inn = currentInnings(s);
   const striker = inn.batters[inn.striker];
   const bowler = inn.bowlers[bowlerIndex(inn)];
