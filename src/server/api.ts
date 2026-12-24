@@ -1,0 +1,147 @@
+// Every HTTP address in the contract, plus a few for our own pages.
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { z } from 'zod';
+import { ballsToLock, nextOver, openOver } from '../engine/predictions.ts';
+import { matchPulse, winChance } from '../engine/insight.ts';
+import { currentInnings, runRate, scoreOf } from '../engine/rules.ts';
+import { OUTCOMES } from '../engine/simulator.ts';
+import { BUCKETS } from '../shared/types.ts';
+import { TEAMS } from '../shared/teams.ts';
+import { askMatch } from './ai/ask.ts';
+import { counters } from './ai/counters.ts';
+import { buildFacts } from './ai/facts.ts';
+import { isAbusive } from './ai/moderation.ts';
+import { aiStatus } from './ai/provider.ts';
+import { logIn, requireAdmin, requireUser, signUp, userFrom } from './auth.ts';
+import { publish, redisReady } from './bus.ts';
+import { room, viewers } from './hub.ts';
+import { waitTime } from './limits.ts';
+import { simulate } from './play.ts';
+import { isPushAddress, pushKey, removePush, savePush } from './push.ts';
+import { ballsAfter, cycleBalls, getMatch, leaderboard, MATCHES, myPredictions, recentChat, recentResults, saveChat, savePrediction, summaries, verify, votesFor } from './store.ts';
+
+const email = z.string().trim().toLowerCase().pipe(z.email('Enter a valid email address').max(200));
+const signupBody = z.object({ email, password: z.string().min(6, 'Password needs at least 6 characters').max(200), name: z.string().trim().min(1, 'Enter your name').max(40) });
+const loginBody = z.object({ email, password: z.string().min(1).max(200) });
+const predictionBody = z.object({ innings: z.union([z.literal(1), z.literal(2)]), over: z.number().int().min(1), bucket: z.enum(BUCKETS) });
+const chatBody = z.object({ text: z.string().trim().min(1, 'Write a message first').max(280, 'Keep it under 280 characters') });
+const askBody = z.object({ question: z.string().trim().min(2, 'Ask a question first').max(300, 'Keep it under 300 characters') });
+const simulateBody = z.object({ outcome: z.enum([...OUTCOMES, 'end-innings']).optional(), count: z.number().int().min(1).max(130).default(1) });
+const pushBody = z.object({ endpoint: z.string().max(1000).refine(isPushAddress, 'Unknown push service'), keys: z.object({ p256dh: z.string().max(200), auth: z.string().max(100) }) });
+const sinceQuery = z.object({ since: z.coerce.number().int().min(0).default(0) });
+
+const matchId = (req: FastifyRequest) => (req.params as { id: string }).id;
+
+export function addApi(app: FastifyInstance) {
+  app.setErrorHandler((err: any, _req, reply) => {
+    if (err instanceof z.ZodError) return reply.code(400).send({ error: err.issues[0].message, field: err.issues[0].path.join('.') || undefined });
+    const code = err.statusCode && err.statusCode < 500 ? err.statusCode : 500;
+    if (code === 500) console.error(err);
+    return reply.code(code).send({ error: code === 500 ? 'Something went wrong on our side. Please try again.' : err.message });
+  });
+  const matchExists = async (req: FastifyRequest, reply: FastifyReply) => { if (!room(matchId(req))) return reply.code(404).send({ error: 'Match not found' }); };
+  const open = { preHandler: matchExists };
+  const fan = { preHandler: [matchExists, requireUser] };
+  const tooMany = (reply: FastifyReply, wait: number, error: string) => reply.code(429).header('retry-after', Math.ceil(wait / 1000)).send({ error, retryAfterMs: wait });
+
+  app.get('/api/health', async () => ({ status: 'ok' }));
+
+  app.post('/api/auth/signup', async (req, reply) => {
+    const b = signupBody.parse(req.body);
+    const session = await signUp(b.email, b.password, b.name);
+    return session ? reply.code(201).send(session) : reply.code(409).send({ error: 'That email already has an account. Log in instead.' });
+  });
+  app.post('/api/auth/login', async (req, reply) => {
+    const b = loginBody.parse(req.body);
+    const wait = failedLogins(b.email);
+    if (wait > 0) return tooMany(reply, wait, 'Too many wrong passwords. Try again in a few minutes.');
+    const session = await logIn(b.email, b.password);
+    if (!session) { failedLogins(b.email, true); return reply.code(401).send({ error: 'Wrong email or password' }); }
+    return session;
+  });
+  app.get('/api/auth/me', { preHandler: requireUser }, async (req) => ({ user: req.user }));
+
+  const summary = (id: string) => {
+    const r = room(id)!;
+    const s = r.state, inn = currentInnings(s), last = r.recent.at(-1);
+    const team = (code: string) => ({ code, name: TEAMS[code].name, flag: TEAMS[code].flag });
+    const left = s.maxOvers * 6 - inn.legal;
+    return {
+      id, title: MATCHES.find((m) => m.id === id)!.title, status: id === 'demo' ? 'live' : s.result ? 'finished' : 'live', simulated: true, format: `T${s.maxOvers}`,
+      teams: [team(s.inns[0].team), team(s.inns[0].bowlingTeam)], batting: inn.team, innings: s.innings, score: scoreOf(inn), target: s.target,
+      firstInnings: s.inns[1] ? scoreOf(s.inns[0]) : null, requiredRate: s.target && !s.result && left > 0 ? runRate(s.target - inn.runs, left) : null,
+      winChance: winChance(s), pulse: matchPulse(s, last?.runs, last?.isWicket), result: s.result, nextOver: nextOver(s), ballsToLock: ballsToLock(s), lastSeq: r.last, streamId: r.streamId, viewers: viewers(id),
+    };
+  };
+  app.get('/api/matches', async () => ({ matches: MATCHES.map((m) => summary(m.id)) }));
+  app.get('/api/matches/:id', open, async (req) => {
+    const id = matchId(req), s = room(id)!.state;
+    const [sums, results] = await Promise.all([summaries(id, s.cycle), recentResults(id)]);
+    return { match: summary(id), state: s, summaries: sums, results };
+  });
+
+  // Every ball after `since`, oldest first. A very old `since` gets the newest 1,500 (over an hour of play).
+  app.get('/api/matches/:id/balls', open, async (req) => ({ balls: await ballsAfter(matchId(req), sinceQuery.parse(req.query).since) }));
+
+  app.post('/api/matches/:id/predictions', fan, async (req, reply) => {
+    const b = predictionBody.parse(req.body);
+    const r = await savePrediction(matchId(req), req.user.id, b.innings, b.over, b.bucket);
+    if (r.saved) return reply.code(201).send({ prediction: r.saved });
+    return reply.code(409).send(r.error === 'duplicate' ? { error: 'You already predicted this over', code: 'duplicate' } : { error: 'That over has started or is not in this match, so it is locked', code: 'locked' });
+  });
+  app.get('/api/matches/:id/predictions', fan, async (req) => ({ predictions: await myPredictions(matchId(req), req.user.id) }));
+  app.get('/api/matches/:id/votes', open, async (req, reply) => {
+    const q = z.object({ innings: z.coerce.number().pipe(z.union([z.literal(1), z.literal(2)])), over: z.coerce.number().int().min(1) }).parse(req.query);
+    const s = room(matchId(req))!.state;
+    // Votes stay hidden until the over starts, so nobody can copy the crowd.
+    if (openOver(s, q.innings, q.over)) return reply.code(409).send({ error: 'Votes appear when the over starts' });
+    return { votes: await votesFor(matchId(req), { cycle: s.cycle, ...q }) };
+  });
+  app.get('/api/matches/:id/leaderboard', open, async (req) => ({ leaderboard: await leaderboard(matchId(req)) }));
+
+  app.get('/api/matches/:id/chat', open, async (req) => ({ messages: await recentChat(matchId(req)) }));
+  app.post('/api/matches/:id/chat', fan, async (req, reply) => {
+    const { text } = chatBody.parse(req.body);
+    const wait = await waitTime(`chat:${matchId(req)}:${req.user.id}`, 5, 10_000);
+    if (wait > 0) return tooMany(reply, wait, 'You can send 5 messages every 10 seconds');
+    // The name is shown beside the message, so it is checked too.
+    if (await isAbusive(text) || await isAbusive(req.user.name)) return reply.code(422).send({ error: 'Message blocked by moderation' });
+    const message = await saveChat(matchId(req), req.user.id, req.user.name, text);
+    await publish('event', { type: 'chat', ...message });
+    return reply.code(201).send({ message });
+  });
+
+  app.post('/api/matches/:id/ask', open, async (req, reply) => {
+    const { question } = askBody.parse(req.body);
+    const id = matchId(req);
+    const user = await userFrom(req);
+    const wait = await waitTime(`ask:${user?.id ?? req.ip}`, user ? 20 : 60, 60_000);
+    if (wait > 0) return tooMany(reply, wait, 'That is a lot of questions. Try again in a moment.');
+    const match = (await getMatch(id))!;
+    const [balls, results] = await Promise.all([cycleBalls(id, match.state.cycle), recentResults(id)]);
+    // A ball may have been stored between the two reads, so use only the balls this score knows about.
+    return askMatch(question, match.state, buildFacts(match.state, balls.filter((b) => b.seq <= match.state.seq), results));
+  });
+
+  app.post('/api/matches/:id/simulate', { preHandler: [matchExists, requireAdmin] }, async (req) => {
+    const b = simulateBody.parse(req.body ?? {});
+    return { balls: await simulate(matchId(req), b.outcome, b.count) };
+  });
+
+  app.get('/api/matches/:id/verify', open, async (req) => verify(matchId(req)));
+  app.get('/api/proof', async () => ({ counters: await counters(), ai: aiStatus(), redis: redisReady(), viewers: viewers('demo'), uptimeSeconds: Math.round(process.uptime()), lastSeq: room('demo')!.last }));
+
+  app.get('/api/push/key', async () => ({ key: pushKey() }));
+  app.post('/api/matches/:id/push', open, async (req, reply) => { await savePush(matchId(req), pushBody.parse(req.body)); return reply.code(201).send({ ok: true }); });
+  app.post('/api/push/remove', async (req) => { await removePush(z.object({ endpoint: z.string().max(1000) }).parse(req.body).endpoint); return { ok: true }; });
+}
+
+// Only wrong passwords count, so 50 fans on one office network can all log in.
+const wrong = new Map<string, number[]>();
+function failedLogins(address: string, add = false): number {
+  const now = Date.now(), windowMs = 5 * 60_000;
+  const list = (wrong.get(address) ?? []).filter((x) => x > now - windowMs);
+  if (add) list.push(now);
+  if (list.length) wrong.set(address, list); else wrong.delete(address);
+  return list.length >= 10 ? list[0] + windowMs - now : 0;
+}
