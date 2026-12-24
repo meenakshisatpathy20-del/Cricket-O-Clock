@@ -13,6 +13,11 @@
 | Seat bookings take one short lock per ground | Locking single seats | Two fans swapping seats at the same moment could each wait for the other forever |
 | Changed matches are replayed in the browser | On the server | 1,000 futures take a moment on a phone and cost the server nothing |
 | Both versions of a changed match use the same luck | Fresh random numbers | The difference then comes from the ball, not from chance |
+| Numbered balls and an ordered log | CRDTs (data that merges by itself) | CRDTs help when many people edit the same thing. Here only the server writes balls, so the order is already settled and a merge could only blur it |
+| Redis messages between servers | Kafka | One ball every few seconds does not need it, and it would be one more thing to run and explain |
+| Offline predictions are sent later, and judged by the server when they arrive | Accepting the phone's clock | A phone's clock can be changed, so a fan could predict an over after seeing it |
+| Every message has an id made on the phone | Sending again and hoping | If the reply was lost but the message arrived, the retry returns the first message instead of posting twice |
+| Commentary has its own share of the AI budget | One shared limit | A busy match could use up the requests that Ask and chat checks need |
 | argon2 in native code | A JavaScript password library | 50 sign-ups at once must not pause the live feed |
 | Login limit counts wrong passwords only | A limit per network address | 50 fans may share one office address |
 | No default admin password | `admin123` | This repository is public |
@@ -28,7 +33,9 @@
 7. **Our pretend AI was too polite.** Tests used a stand-in AI. A small real model (Qwen 2.5, 3B) copied our labels, invented "a short ball", left the word "wide" out of a wide, and refused questions the scorebook could answer. The checks now need a line to say what happened, not only avoid what didn't, and Ask uses our own rules when the AI is too careful.
 8. **Ask answered the question beside the one asked.** "Who scored the most?" got the team score. The rules were rewritten in order from most to least specific, with those questions kept as tests.
 9. **The word filter missed 12 of 25 new insults.** We had tested it on the phrases it was built from. The rules were widened and tested on 20 more unseen ones: they caught 12 and wrongly blocked none. So word rules alone are not enough, and the AI checks each message too.
-10. **Offline needed two visits.** Files loaded before the service worker started weren't saved. It now saves them itself on the first visit.
+10. **A late prediction could land in the wrong match.** "Innings 1, over 9" written offline would have fitted the next match too. The browser now also sends which match it meant.
+11. **A free AI plan would have run out in minutes.** We checked the provider's limits before launch: 100 requests a day. AI now writes only while someone is watching.
+12. **Offline needed two visits.** Files loaded before the service worker started weren't saved. It now saves them itself on the first visit.
 
 ## Where AI helped
 

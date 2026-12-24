@@ -15,14 +15,19 @@ The match is simulated, runs all day and never ends. Countries are real, players
 3. Tap **Pull the plug**. The connection is cut for 10 seconds, then you're told exactly what you missed.
 4. Tap **My seat**, choose a free seat, and watch the next ball from there.
 5. Tap **Play this ball yourself** and face the delivery the batter just faced. The match is then replayed from your shot.
-6. In **Ask**, try "Who is the top scorer?" and then "Who won the 1983 World Cup?"
-7. Open **/proof** ("Don't trust us. Test us.") and run the 50-fan test in your own browser.
+6. Turn on aeroplane mode. Predict, chat and ask a question, then come back. Tap the status at the top to see what is waiting to be sent.
+7. In **Ask**, try "Who is the top scorer?" and then "Who won the 1983 World Cup?"
+8. Open **/proof** ("Don't trust us. Test us.") and run the 50-fan test in your own browser.
 
 ## What makes it different
 
 **Play this ball.** The batter gets out, so you face the same ball. Your timing decides the shot, then your browser rebuilds the match to that moment and plays it out 1,000 times with your shot and 1,000 times with the real one. You see how much your shot would have changed the match. It works because a match here is only a list of balls, so any moment can be rebuilt exactly. **If only…** does the same for any ball in the commentary.
 
 **Your seat in the stadium.** 336 free virtual seats. You watch the live match from your seat's angle, with the ball flying where the data says it went, beside the real fans who took seats near you. Two fans can never get the same seat, even on two servers.
+
+**It keeps working without internet.** The scorecard, stadium, Play this ball, If only and Ask all run on the phone. Chat and predictions wait on the phone and are sent when you return. The server still decides: a prediction that arrives after its over began is refused, and you are told.
+
+**Battle of the stands.** Fans who sit in the same stand add their prediction points together, starting fresh every match. Share a link and a friend lands in your stand.
 
 | Common complaint about cricket apps | What we did |
 |---|---|
@@ -68,6 +73,7 @@ It works without an AI key: every ball gets a built-in line, and Ask answers fro
 | Every API address | `src/server/api.ts` |
 | AI wording and the fact check | `src/server/ai/` |
 | The browser's live feed | `src/lib/feed.ts` |
+| What was done offline, and sending it later | `src/lib/outbox.ts` |
 | The hand-drawn match | `src/lib/sketch.ts` |
 | Replaying a match with one ball changed | `src/engine/ifonly.ts` |
 | Seats, and the view from one | `src/shared/seats.ts`, `src/lib/seatview.ts` |
@@ -90,9 +96,9 @@ The contract from the brief, plus a few extras. Errors look like `{ "error": "..
 | `GET /api/matches` | Includes `demo`, with `nextOver` for predictions |
 | `GET /api/matches/:id/balls?since=<seq>` | Oldest first. Holds the newest 1,500 (over an hour); older gaps get the newest 1,500 |
 | `WS /ws?matchId=<id>&since=<seq>` | Missed balls first, then live. Only real balls use `"type":"ball"`. No login needed |
-| `POST /api/matches/:id/predictions` | `{innings, over, bucket}`. Overs count from 1, as in the ball messages. 409 once started or repeated |
+| `POST /api/matches/:id/predictions` | `{innings, over, bucket}`. Overs count from 1, as in the ball messages. 409 once started or repeated. Optional `cycle` ties it to one match |
 | `GET /api/matches/:id/leaderboard` | Points, streak, accuracy. Doesn't reset between matches |
-| `POST /api/matches/:id/chat` | 429 after 5 in 10 seconds, 422 for abuse |
+| `POST /api/matches/:id/chat` | 429 after 5 in 10 seconds, 422 for abuse. Optional `id` (a UUID) makes a retry safe |
 | `GET`, `POST /api/matches/:id/seats` | `{seat: "C2-5"}`. 409 if taken. One seat per fan, held for 24 hours |
 | `POST /api/matches/:id/ask` | `{answer, answered, evidence, source}` |
 | `POST /api/matches/:id/simulate` | Admin only. `{outcome, count}`, for example `{"outcome":"6"}` |
@@ -122,6 +128,8 @@ Real AI, tested with a small open model (Qwen 2.5, 3B) running on that same mach
 - The chat word rules were tuned on our own phrases. Real chat will be harder; the AI check helps but isn't perfect.
 - The AI check catches wrong numbers, names, places and events. It can't judge style, so an odd sentence can still get through.
 - Play this ball and If only are for fun. They never change the real score or the leaderboard, and the result is our simulator's estimate, good to about 3 points.
+- AI writes commentary only while someone is watching, within a daily limit (`AI_DAILY_LIMIT`). Otherwise fans get the built-in line.
+- Offline chat older than 15 minutes is not sent, and the fan is told. Taking a seat needs a connection.
 - Voice questions need a browser with speech recognition. On iPhone, alerts need the app on the Home Screen.
 - After more than an hour away, a fan gets the current match in full, not every ball in between.
 - Balls and chat are deleted after 14 days to keep the database small. Points and results stay.
