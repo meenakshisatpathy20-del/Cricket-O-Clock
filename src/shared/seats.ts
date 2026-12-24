@@ -17,6 +17,13 @@ export const seatId = (s: Spot) => `${STANDS[s.stand]}${s.row + 1}-${s.num + 1}`
 export const seatName = (id: string) => `Stand ${id[0]}, row ${id[1]}, seat ${id[3]}`;
 export const ALL_SEATS: Spot[] = STANDS.flatMap((_, stand) => Array.from({ length: ROWS * PER_ROW }, (_, i) => ({ stand, row: Math.floor(i / PER_ROW), num: i % PER_ROW })));
 
+/** The free seat closest to this one in the same stand, or null if the stand is full. */
+export function nearestFree(id: string, taken: Iterable<string>): string | null {
+  const from = parseSeat(id)!, gone = new Set(taken), away = (s: Spot) => Math.hypot(s.row - from.row, s.num - from.num);
+  const free = ALL_SEATS.filter((s) => s.stand === from.stand && seatId(s) !== id && !gone.has(seatId(s))).sort((a, b) => away(a) - away(b));
+  return free.length ? seatId(free[0]) : null;
+}
+
 export function seatPlace(s: Spot): [number, number] {
   // One seat's width of aisle between stands.
   const q = ((s.stand + (s.num + 1) / (PER_ROW + 1)) / STANDS.length) * Math.PI * 2, k = 1.13 + s.row * 0.085;

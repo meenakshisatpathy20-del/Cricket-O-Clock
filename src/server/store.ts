@@ -192,7 +192,11 @@ export async function votePlayer(matchId: string, userId: string, player: string
   });
 }
 
-export const saveCrash = (message: string) => db.insert(t.crashes).values({ message }).onConflictDoUpdate({ target: t.crashes.message, set: { times: sql`${t.crashes.times} + 1`, lastAt: new Date() } });
+export async function saveCrash(message: string) {
+  await db.insert(t.crashes).values({ message }).onConflictDoUpdate({ target: t.crashes.message, set: { times: sql`${t.crashes.times} + 1`, lastAt: new Date() } });
+  // Only the newest 200 are kept, so false reports can't fill the database.
+  await db.execute(sql`delete from ${t.crashes} where ${t.crashes.lastAt} < (select last_at from ${t.crashes} order by last_at desc offset 199 limit 1)`);
+}
 export const recentCrashes = () => db.select().from(t.crashes).orderBy(desc(t.crashes.lastAt)).limit(20);
 
 const SEAT_HELD_MS = 24 * 3_600_000;

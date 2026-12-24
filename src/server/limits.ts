@@ -24,6 +24,15 @@ export async function waitTime(key: string, limit: number, windowMs: number): Pr
   memory.set(key, recent);
   return 0;
 }
+const spent = new Map<string, { at: number; amount: number }[]>();
+/** Like waitTime, but one action can cost more than one: used for how many balls an admin bowls. Kept per server. */
+export function waitToSpend(key: string, amount: number, limit: number, windowMs: number, now = Date.now()): number {
+  const recent = (spent.get(key) ?? []).filter((s) => s.at > now - windowMs);
+  spent.set(key, recent);
+  if (recent.length && recent.reduce((n, s) => n + s.amount, amount) > limit) return recent[0].at + windowMs - now;
+  recent.push({ at: now, amount });
+  return 0;
+}
 let today = '';
 const used = new Map<string, number>();
 /** Counts one use today and says whether it is still within the limit. One number, however large the limit is. */

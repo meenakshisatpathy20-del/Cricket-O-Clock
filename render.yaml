@@ -14,13 +14,15 @@ services:
       - { key: NODE_ENV, value: production }
       - { key: DATABASE_URL, fromDatabase: { name: cricket-oclock-db, property: connectionString } }
       - { key: REDIS_URL, fromService: { type: keyvalue, name: cricket-oclock-redis, property: connectionString } }
+      # Render's network sets this header itself, so a script can't fake its address to dodge the limits.
+      - { key: IP_HEADER, value: cf-connecting-ip }
       - { key: JWT_SECRET, generateValue: true }
       - { key: ADMIN_EMAIL, value: admin@cricketoclock.app }
       - { key: ADMIN_PASSWORD, sync: false }
       - { key: AI_PROVIDER, value: groq }
       - { key: AI_API_KEY, sync: false }
-      # Sized for Groq's free plan. On a paid plan, remove both lines for a fresh AI line on every ball within seconds.
-      - { key: AI_DAILY_LIMIT, value: '100' }
+      # Sized for Groq's free plan: 100 requests a day for each of 3 models. On a paid plan, remove both lines.
+      - { key: AI_DAILY_LIMIT, value: '280' }
       - { key: AI_MIN_GAP_MS, value: '18000' }
   - type: keyvalue
     name: cricket-oclock-redis

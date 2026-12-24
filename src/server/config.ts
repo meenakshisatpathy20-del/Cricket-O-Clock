@@ -19,5 +19,8 @@ export const config = {
     provider: e.AI_PROVIDER || 'gemini', key: e.AI_API_KEY || null, model: e.AI_MODEL || null, baseUrl: e.AI_BASE_URL || null,
     minGapMs: num(e.AI_MIN_GAP_MS, 0), patience: num(e.AI_PATIENCE, 1), dailyLimit: num(e.AI_DAILY_LIMIT, 5000),
   },
+  /** Behind a proxy, the header it sets to the visitor's real address. Never trust one that visitors can write themselves. */
+  ipHeader: e.IP_HEADER?.toLowerCase() || null,
+  simBallsPerMinute: num(e.SIM_BALLS_PER_MINUTE, 1200),
   webOff: e.WEB === 'off',
 } as const;

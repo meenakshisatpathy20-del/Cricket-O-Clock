@@ -19,6 +19,8 @@ let admin = '';
 
 const fakeAi = createServer(async (req, res) => {
   let raw = ''; for await (const c of req) raw += c;
+  // Our first model is always out of requests, so nothing below works unless the second one takes over.
+  if (JSON.parse(raw).model === 'used-up') { res.statusCode = 429; res.setHeader('retry-after', '1'); return res.end('{}'); }
   const [system, user] = JSON.parse(raw).messages.map((m: any) => m.content as string);
   let out: unknown = {};
   if (system.includes('commentator')) {
@@ -38,7 +40,7 @@ const fakeAi = createServer(async (req, res) => {
 
 function start(port: number) {
   const child = spawn('node', ['--import', 'tsx', 'src/server/index.ts'], {
-    env: { ...process.env, NODE_ENV: 'production', WEB: 'off', PORT: String(port), DATABASE_URL: DB, REDIS_URL: REDIS, JWT_SECRET: 'test-secret-that-is-long-enough-for-hs256', ADMIN_EMAIL: 'boss@example.com', ADMIN_PASSWORD: 'boss-password', AI_PROVIDER: 'openai', AI_BASE_URL: 'http://localhost:3910', AI_API_KEY: 'fake', AI_MODEL: 'fake', BALL_INTERVAL_MS: '1000' },
+    env: { ...process.env, NODE_ENV: 'production', WEB: 'off', PORT: String(port), DATABASE_URL: DB, REDIS_URL: REDIS, JWT_SECRET: 'test-secret-that-is-long-enough-for-hs256', ADMIN_EMAIL: 'boss@example.com', ADMIN_PASSWORD: 'boss-password', AI_PROVIDER: 'openai', AI_BASE_URL: 'http://localhost:3910', AI_API_KEY: 'fake', AI_MODEL: 'used-up,fake,used-up', SIM_BALLS_PER_MINUTE: '1000000', BALL_INTERVAL_MS: '1000' },
   });
   child.stderr.on('data', (d) => logs.push(String(d)));
   servers.push(child);
@@ -349,6 +351,15 @@ describe('Player of the match, badges and shirts', () => {
     expect((await wear('IND-18')).body.user.shirt).toBe('IND-18');
     expect((await call(B, '/api/matches/practice/chat', { token: f.token, body: { text: 'New shirt' } })).body.message.shirt).toBe('IND-18');
   });
+  it('treats what fans type as plain text, within limits', async () => {
+    const fan = await newFan(A), say = (text: string) => call(A, '/api/matches/practice/chat', { token: fan.token, body: { text } });
+    const html = '<img src=x onerror=alert(1)> what a shot';
+    expect((await say(html)).body.message.text).toBe(html);
+    const hidden = await say('well\u0000played\u202e lads');
+    expect([hidden.status, hidden.body.message.text]).toEqual([201, 'well played  lads']);
+    expect((await say('a'.repeat(281))).status).toBe(400);
+    for (const shirt of ['IND-100', 'IND-18<b>', 'XXX-1', 'IND-18'.repeat(50)]) expect((await call(A, '/api/auth/me', { token: fan.token, body: { shirt } })).status).toBe(400);
+  });
   it('counts reports, and shows crash text to an admin only', async () => {
     const before = (await call(A, '/api/proof')).body.counters.crash ?? 0, message = `Test crash ${Date.now()}`;
     for (let i = 0; i < 2; i++) expect((await call(A, '/api/report', { body: { kind: 'crash', message } })).status).toBe(202);
@@ -357,6 +368,12 @@ describe('Player of the match, badges and shirts', () => {
     expect((await call(A, '/api/crashes')).status).toBe(401);
     expect((await call(A, '/api/crashes', { token: (await newFan(A)).token })).status).toBe(403);
     expect((await call(B, '/api/crashes', { token: admin })).body.crashes.find((c: any) => c.message === message).times).toBe(2);
+  });
+  it('limits reports from one place, even if the script fakes its address', async () => {
+    const got: number[] = [];
+    for (let i = 0; i < 40; i++) got.push((await fetch(`${A}/api/report`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': `10.0.0.${i}`, 'cf-connecting-ip': `10.0.1.${i}` }, body: JSON.stringify({ kind: 'caught_up', ms: 10 }) })).status);
+    expect(got.at(-1)).toBe(429);
+    expect(got.filter((s) => s === 202).length).toBeLessThanOrEqual(30);
   });
 });
 describe('Virtual seats', () => {
@@ -395,6 +412,13 @@ describe('M6 AI', () => {
     expect(all.some((b) => b.commentarySource === 'ai')).toBe(true);
     expect(all.some((b) => /\b99 in style/.test(b.commentary ?? ''))).toBe(false);
     expect((await call(A, '/api/proof')).body.counters.commentary_rejected).toBeGreaterThan(0);
+  });
+  it('gives a refused line an earlier AI line, about the new ball', async () => {
+    const get = async () => ((await call(B, '/api/matches/demo/balls?since=0')).body.balls as Ball[]).filter((b) => b.commentarySource === 'reused');
+    await until('a reused line', async () => (await get()).length >= 2, 40_000);
+    const reused = await get();
+    for (const b of reused) { expect(b.commentary).toContain(b.batter); expect(b.commentary).not.toMatch(/99/); }
+    expect((await call(A, '/api/proof')).body.counters.commentary_reused).toBeGreaterThan(0);
   });
   it('answers with the exact stored number, corrects a lying AI, and refuses the rest', async () => {
     const ask = (question: string) => call(A, '/api/matches/practice/ask', { body: { question } }).then((r) => r.body);

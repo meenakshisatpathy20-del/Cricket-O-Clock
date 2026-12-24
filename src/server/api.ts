@@ -18,24 +18,27 @@ import { isAbusive, locallyAbusive } from './ai/moderation.ts';
 import { aiStatus } from './ai/provider.ts';
 import { logIn, requireAdmin, requireUser, signUp, userFrom, wearShirt } from './auth.ts';
 import { publish, redisReady } from './bus.ts';
+import { config } from './config.ts';
 import { room, viewers } from './hub.ts';
-import { waitTime } from './limits.ts';
+import { waitTime, waitToSpend } from './limits.ts';
 import { simulate } from './play.ts';
 import { isPushAddress, pushKey, removePush, savePush } from './push.ts';
 import { ballsAfter, cycleBalls, fanStats, getMatch, lastFansPlayer, leaderboard, MATCHES, myPlayerVote, myPredictions, playerVotes, recentChat, recentCrashes, recentResults, saveChat, saveCrash, savePrediction, seatsTaken, sentBefore, standBoard, summaries, takeSeat, verify, votePlayer, votesFor } from './store.ts';
 
+/** Takes out hidden control characters: one that the database refuses, and ones that flip the text around them. */
+const typed = z.string().transform((s) => s.replace(/[\p{Cc}\u200e\u200f\u202a-\u202e\u2066-\u2069]+/gu, ' '));
 const email = z.string().trim().toLowerCase().pipe(z.email('Enter a valid email address').max(200));
-const signupBody = z.object({ email, password: z.string().min(6, 'Password needs at least 6 characters').max(200), name: z.string().trim().min(1, 'Enter your name').max(40).refine((n) => !locallyAbusive(n), 'Please choose a friendlier name') });
+const signupBody = z.object({ email, password: z.string().min(6, 'Password needs at least 6 characters').max(200), name: typed.pipe(z.string().trim().min(1, 'Enter your name').max(40).refine((n) => !locallyAbusive(n), 'Please choose a friendlier name')) });
 const loginBody = z.object({ email, password: z.string().min(1).max(200) });
 const predictionBody = z.object({ innings: z.union([z.literal(1), z.literal(2)]), over: z.number().int().min(1), bucket: z.enum(BUCKETS), cycle: z.number().int().min(0).optional() });
-const chatBody = z.object({ text: z.string().trim().min(1, 'Write a message first').max(280, 'Keep it under 280 characters'), id: z.uuid().optional() });
-const askBody = z.object({ question: z.string().trim().min(2, 'Ask a question first').max(300, 'Keep it under 300 characters') });
+const chatBody = z.object({ text: typed.pipe(z.string().trim().min(1, 'Write a message first').max(280, 'Keep it under 280 characters')), id: z.uuid().optional() });
+const askBody = z.object({ question: typed.pipe(z.string().trim().min(2, 'Ask a question first').max(300, 'Keep it under 300 characters')) });
 const seatBody = z.object({ seat: z.string().refine((s) => parseSeat(s) !== null, 'No such seat') });
 const shirtBody = z.object({ shirt: z.string().refine((s) => parseShirt(s) !== null, 'Pick a team and a number from 0 to 99') });
 const playerBody = z.object({ player: z.string().min(1).max(60), cycle: z.number().int().min(0) });
-const reportBody = z.object({ kind: z.enum(['crash', 'caught_up', 'rebuilt']), message: z.string().max(300).optional(), ms: z.number().min(0).max(600_000).optional() });
+const reportBody = z.object({ kind: z.enum(['crash', 'caught_up', 'rebuilt']), message: typed.pipe(z.string().max(300)).optional(), ms: z.number().min(0).max(600_000).optional() });
 const simulateBody = z.object({ outcome: z.enum([...OUTCOMES, 'end-innings']).optional(), count: z.number().int().min(1).max(130).default(1) });
-const pushBody = z.object({ endpoint: z.string().max(1000).refine(isPushAddress, 'Unknown push service'), keys: z.object({ p256dh: z.string().max(200), auth: z.string().max(100) }) });
+const pushBody = z.object({ endpoint: z.string().max(1000).refine(isPushAddress, 'Unknown push service'), keys: z.object({ p256dh: z.string().regex(/^[\w+/=-]{1,200}$/), auth: z.string().regex(/^[\w+/=-]{1,100}$/) }) });
 const sinceQuery = z.object({ since: z.coerce.number().int().min(0).default(0) });
 
 const matchId = (req: FastifyRequest) => (req.params as { id: string }).id;
@@ -56,6 +59,14 @@ export function addApi(app: FastifyInstance) {
   const open = { preHandler: matchExists };
   const fan = { preHandler: [matchExists, requireUser] };
   const tooMany = (reply: FastifyReply, wait: number, error: string) => reply.code(429).header('retry-after', Math.ceil(wait / 1000)).send({ error, retryAfterMs: wait });
+
+  /** The visitor's address. Behind a proxy it comes from the one header the proxy sets, never from a list visitors can add to. */
+  const addressOf = (req: FastifyRequest) => { const h = config.ipHeader && req.headers[config.ipHeader]; return typeof h === 'string' && h ? h : req.ip; };
+  /** For addresses that need no login: at most `limit` requests a minute from one place. */
+  const gentle = (name: string, limit: number) => async (req: FastifyRequest, reply: FastifyReply) => {
+    const wait = await waitTime(`${name}:${addressOf(req)}`, limit, 60_000);
+    if (wait > 0) return tooMany(reply, wait, 'Too many requests. Try again in a moment.');
+  };
 
   app.get('/api/health', async () => ({ status: 'ok' }));
 
@@ -165,28 +176,30 @@ export function addApi(app: FastifyInstance) {
     const { question } = askBody.parse(req.body);
     const id = matchId(req);
     const user = await userFrom(req);
-    const wait = await waitTime(`ask:${user?.id ?? req.ip}`, user ? 20 : 60, 60_000);
+    const wait = await waitTime(`ask:${user?.id ?? addressOf(req)}`, user ? 20 : 60, 60_000);
     if (wait > 0) return tooMany(reply, wait, 'That is a lot of questions. Try again in a moment.');
+    // After 10 quick questions, the scorebook answers when it can, so one fan can't use up everyone's AI.
+    const preferAi = await waitTime(`ask-ai:${user?.id ?? addressOf(req)}`, 10, 60_000) === 0;
     const match = (await getMatch(id))!;
     const [balls, results] = await Promise.all([cycleBalls(id, match.state.cycle), recentResults(id)]);
     // A ball may have been stored between the two reads, so use only the balls this score knows about.
-    return askMatch(question, match.state, buildFacts(match.state, balls.filter((b) => b.seq <= match.state.seq), results));
+    return askMatch(question, match.state, buildFacts(match.state, balls.filter((b) => b.seq <= match.state.seq), results), preferAi);
   });
 
-  app.post('/api/matches/:id/simulate', { preHandler: [matchExists, requireAdmin] }, async (req) => {
+  app.post('/api/matches/:id/simulate', { preHandler: [matchExists, requireAdmin] }, async (req, reply) => {
     const b = simulateBody.parse(req.body ?? {});
+    const wait = waitToSpend(`sim:${req.user.id}`, b.count, config.simBallsPerMinute, 60_000);
+    if (wait > 0) return tooMany(reply, wait, `At most ${config.simBallsPerMinute} simulated balls a minute`);
     return { balls: await simulate(matchId(req), b.outcome, b.count) };
   });
 
-  app.get('/api/matches/:id/verify', open, async (req) => verify(matchId(req)));
+  app.get('/api/matches/:id/verify', { preHandler: [matchExists, gentle('verify', 60)] }, async (req) => verify(matchId(req)));
   const filter = { abuse: ABUSE.length, abuseBlocked: ABUSE.filter(locallyAbusive).length, fine: FINE.length, fineBlocked: FINE.filter(locallyAbusive).length };
-  app.get('/api/proof', async () => ({ filter, counters: await counters(), ai: aiStatus(), redis: redisReady(), viewers: viewers('demo'), uptimeSeconds: Math.round(process.uptime()), lastSeq: room('demo')!.last }));
+  app.get('/api/proof', { preHandler: gentle('proof', 120) }, async () => ({ filter, counters: await counters(), ai: aiStatus(), redis: redisReady(), viewers: viewers('demo'), uptimeSeconds: Math.round(process.uptime()), lastSeq: room('demo')!.last }));
 
   // Crashes and catch-ups reported by browsers. Totals are public on the Proof page; only an admin sees the error text.
-  app.post('/api/report', async (req, reply) => {
+  app.post('/api/report', { preHandler: gentle('report', 30) }, async (req, reply) => {
     const { kind, message, ms = 0 } = reportBody.parse(req.body);
-    const wait = await waitTime(`report:${req.ip}`, 30, 60_000);
-    if (wait > 0) return tooMany(reply, wait, 'Too many reports');
     if (kind === 'crash') { count('crash'); await saveCrash(message || 'Unknown'); }
     else count(kind === 'rebuilt' ? 'sync_rebuilt' : ms > 3000 ? 'sync_slow' : 'sync_ok');
     return reply.code(202).send({ ok: true });
@@ -194,8 +207,8 @@ export function addApi(app: FastifyInstance) {
   app.get('/api/crashes', { preHandler: requireAdmin }, async () => ({ crashes: await recentCrashes() }));
 
   app.get('/api/push/key', async () => ({ key: pushKey() }));
-  app.post('/api/matches/:id/push', open, async (req, reply) => { await savePush(matchId(req), pushBody.parse(req.body)); return reply.code(201).send({ ok: true }); });
-  app.post('/api/push/remove', async (req) => { await removePush(z.object({ endpoint: z.string().max(1000) }).parse(req.body).endpoint); return { ok: true }; });
+  app.post('/api/matches/:id/push', { preHandler: [matchExists, gentle('push', 30)] }, async (req, reply) => { await savePush(matchId(req), pushBody.parse(req.body)); return reply.code(201).send({ ok: true }); });
+  app.post('/api/push/remove', { preHandler: gentle('push', 30) }, async (req) => { await removePush(z.object({ endpoint: z.string().max(1000) }).parse(req.body).endpoint); return { ok: true }; });
 }
 
 // Only wrong passwords count, so 50 fans on one office network can all log in.
