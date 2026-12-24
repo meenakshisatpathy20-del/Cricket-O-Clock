@@ -19,14 +19,15 @@ let failures = 0, pausedUntil = 0;
 export const aiStatus = () => (!aiEnabled ? 'off' : Date.now() < pausedUntil ? 'paused' : 'on');
 
 /** Asks for a JSON object. Throws on timeout, error, limit or bad JSON; every caller has a fallback. */
-export async function askJson<T>(system: string, user: string, timeoutMs: number, maxTokens = 500): Promise<T> {
+export async function askJson<T>(system: string, user: string, timeoutMs: number, maxTokens = 500, forLines = false): Promise<T> {
   if (aiStatus() !== 'on') throw new Error('AI is not available');
-  if (!await withinDailyLimit('ai', config.ai.dailyLimit)) throw new Error('Daily AI limit reached');
+  // Commentary has its own 70% of the day's requests, so a busy match can never use up Ask, chat checks and summaries.
+  if (!await withinDailyLimit(forLines ? 'ai-lines' : 'ai', Math.floor(config.ai.dailyLimit * (forLines ? 0.7 : 0.3)))) throw new Error('Daily AI limit reached');
   try {
     const res = await fetch(`${url}/chat/completions`, {
       method: 'POST', signal: AbortSignal.timeout(timeoutMs * config.ai.patience),
       headers: { 'content-type': 'application/json', authorization: `Bearer ${config.ai.key}` },
-      body: JSON.stringify({ model, temperature: 0.7, max_tokens: maxTokens, response_format: { type: 'json_object' }, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }),
+      body: JSON.stringify({ model, ...(model.includes('gpt-oss') ? { reasoning_effort: 'low' } : {}), temperature: 0.7, max_tokens: maxTokens, response_format: { type: 'json_object' }, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }),
     });
     if (!res.ok) throw new Error(`AI replied ${res.status}`);
     const body = await res.json() as { choices?: { message?: { content?: string } }[] };

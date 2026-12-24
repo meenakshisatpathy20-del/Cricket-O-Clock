@@ -17,7 +17,7 @@ services:
       - { key: JWT_SECRET, generateValue: true }
       - { key: ADMIN_EMAIL, value: admin@cricketoclock.app }
       - { key: ADMIN_PASSWORD, sync: false }
-      - { key: AI_PROVIDER, value: gemini }
+      - { key: AI_PROVIDER, value: groq }
       - { key: AI_API_KEY, sync: false }
   - type: keyvalue
     name: cricket-oclock-redis

@@ -24,16 +24,18 @@ export async function waitTime(key: string, limit: number, windowMs: number): Pr
   memory.set(key, recent);
   return 0;
 }
-let today = '', used = 0;
+let today = '';
+const used = new Map<string, number>();
 /** Counts one use today and says whether it is still within the limit. One number, however large the limit is. */
 export async function withinDailyLimit(name: string, limit: number): Promise<boolean> {
   const day = new Date().toISOString().slice(0, 10);
-  if (day !== today) { today = day; used = 0; }
-  used++;
+  if (day !== today) { today = day; used.clear(); }
+  const mine = (used.get(name) ?? 0) + 1;
+  used.set(name, mine);
   if (redis && redisReady()) {
     const key = `coc:day:${name}:${day}`;
     try { const n = await redis.incr(key); if (n === 1) await redis.expire(key, 172_800); return n <= limit; } catch { /* use memory */ }
   }
-  return used <= limit;
+  return mine <= limit;
 }
 setInterval(() => { const old = Date.now() - 120_000; for (const [k, v] of memory) if (v[v.length - 1] < old) memory.delete(k); }, 60_000).unref();

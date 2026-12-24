@@ -17,7 +17,7 @@ export const config = {
   keepDays: num(e.KEEP_DAYS, 14),
   ai: {
     provider: e.AI_PROVIDER || 'gemini', key: e.AI_API_KEY || null, model: e.AI_MODEL || null, baseUrl: e.AI_BASE_URL || null,
-    minGapMs: num(e.AI_MIN_GAP_MS, 0), patience: num(e.AI_PATIENCE, 1), dailyLimit: num(e.AI_DAILY_LIMIT, 40000),
+    minGapMs: num(e.AI_MIN_GAP_MS, 0), patience: num(e.AI_PATIENCE, 1), dailyLimit: num(e.AI_DAILY_LIMIT, 5000),
   },
   webOff: e.WEB === 'off',
 } as const;

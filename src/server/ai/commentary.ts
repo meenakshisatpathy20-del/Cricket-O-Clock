@@ -23,7 +23,7 @@ export function factsOf(b: Ball): string {
 }
 /** Asks for a line for each ball and checks every one. Lines with a problem are never used. */
 export async function writeLines(batch: Ball[]): Promise<{ ball: Ball; text: string; problem: string | null }[]> {
-  const reply = await askJson<{ lines?: { seq: number; text: string }[] }>(SYSTEM, batch.map((b) => `seq ${b.seq}: ${factsOf(b)}`).join('\n'), 8000, 90 * batch.length + 400);
+  const reply = await askJson<{ lines?: { seq: number; text: string }[] }>(SYSTEM, batch.map((b) => `seq ${b.seq}: ${factsOf(b)}`).join('\n'), 8000, 90 * batch.length + 400, true);
   return batch.map((ball) => {
     const text = reply.lines?.find((l) => Number(l.seq) === ball.seq)?.text;
     return typeof text === 'string' ? { ball, text: text.trim(), problem: checkCommentary(text.trim(), ball, factsOf(ball)) } : { ball, text: '', problem: 'missing' };
@@ -36,6 +36,8 @@ let watched = () => true;
 export const setWatched = (fn: () => boolean) => { watched = fn; };
 
 export function queueCommentary(ball: Ball) {
+  // With nobody watching, the built-in line is enough. It would cost more than the hosting to have AI talk to an empty ground.
+  if (!watched()) return;
   if (aiStatus() !== 'on') { if (aiStatus() === 'paused') count('commentary_failed'); return; }
   waiting.push(ball);
   // If the AI falls far behind, old balls keep their built-in line.
@@ -44,8 +46,7 @@ export function queueCommentary(ball: Ball) {
 }
 
 async function work(): Promise<void> {
-  // With nobody watching, one request covers a whole over. It costs far less and every ball still gets a line.
-  if (busy || waiting.length === 0 || (!watched() && waiting.length < 6)) return;
+  if (busy || waiting.length === 0) return;
   const wait = lastAt + config.ai.minGapMs - Date.now();
   if (wait > 0) { clearTimeout(timer); timer = setTimeout(() => void work(), wait); return; }
   busy = true;
