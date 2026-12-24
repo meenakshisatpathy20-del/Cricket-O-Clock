@@ -10,7 +10,8 @@ import { TEAMS } from '../shared/teams.ts';
 import { askMatch } from './ai/ask.ts';
 import { counters } from './ai/counters.ts';
 import { buildFacts } from './ai/facts.ts';
-import { isAbusive } from './ai/moderation.ts';
+import { ABUSE, FINE } from './ai/moderation-examples.ts';
+import { isAbusive, locallyAbusive } from './ai/moderation.ts';
 import { aiStatus } from './ai/provider.ts';
 import { logIn, requireAdmin, requireUser, signUp, userFrom } from './auth.ts';
 import { publish, redisReady } from './bus.ts';
@@ -129,7 +130,8 @@ export function addApi(app: FastifyInstance) {
   });
 
   app.get('/api/matches/:id/verify', open, async (req) => verify(matchId(req)));
-  app.get('/api/proof', async () => ({ counters: await counters(), ai: aiStatus(), redis: redisReady(), viewers: viewers('demo'), uptimeSeconds: Math.round(process.uptime()), lastSeq: room('demo')!.last }));
+  const filter = { abuse: ABUSE.length, abuseBlocked: ABUSE.filter(locallyAbusive).length, fine: FINE.length, fineBlocked: FINE.filter(locallyAbusive).length };
+  app.get('/api/proof', async () => ({ filter, counters: await counters(), ai: aiStatus(), redis: redisReady(), viewers: viewers('demo'), uptimeSeconds: Math.round(process.uptime()), lastSeq: room('demo')!.last }));
 
   app.get('/api/push/key', async () => ({ key: pushKey() }));
   app.post('/api/matches/:id/push', open, async (req, reply) => { await savePush(matchId(req), pushBody.parse(req.body)); return reply.code(201).send({ ok: true }); });

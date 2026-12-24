@@ -1,4 +1,4 @@
-// Test phrases for the chat filter. The second list matters as much: fans must be able to talk cricket.
+// Test phrases for the chat filter, used by the tests and by the Proof page. The second list matters as much: fans must be able to talk cricket.
 export const ABUSE = [
   'you are an idiot', 'you 1d10t', 'f u c k you', 'f.u.c.k this team', 'FUUUCK off', 'f*ck you', 'sh!t umpire', 'you are so stupid', 'u r a pathetic loser', 'kill yourself',
   'I will kill you', 'i am going to find and hurt you', 'go die', 'I hope you die', 'tu chutiya hai', 'ch00tiya chutiyaa', 'bsdk chup', 'madarchod', 'teri maa ki, bhenchod', 'tum harami ho',

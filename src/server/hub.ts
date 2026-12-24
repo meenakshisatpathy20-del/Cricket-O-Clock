@@ -107,7 +107,7 @@ function join(r: Room, socket: WebSocket, sinceText: string | null) {
   const missed = r.recent.filter((b) => b.seq > since);
   const oldest = r.recent[0]?.seq ?? 1;
   const fan: Fan = { socket, last: r.last, alive: true };
-  socket.send(JSON.stringify({ type: 'welcome', streamId: r.streamId, lastSeq: r.last, replaying: missed.length, reset, truncated: since > 0 && oldest > since + 1, state: r.state }));
+  socket.send(JSON.stringify({ type: 'welcome', now: Date.now(), streamId: r.streamId, lastSeq: r.last, replaying: missed.length, reset, truncated: since > 0 && oldest > since + 1, state: r.state }));
   for (const ball of missed) socket.send(JSON.stringify(ball));
   r.fans.add(fan);
   socket.on('pong', () => { fan.alive = true; });

@@ -1,0 +1,108 @@
+@import 'tailwindcss';
+
+/* Colours are named by their job, so a new theme only needs a new block like .daylight. */
+:root {
+  --bg: #090d16; --surface: #111827; --raised: #1b2436; --border: rgba(255, 255, 255, 0.08); --control: #64748b;
+  --text: #f1f5f9; --muted: #a3b1c6; --four: #10b981; --six: #f59e0b; --wicket: #ef4444; --extra: #a5b4fc;
+  --on-accent: #090d16; --turf: #14432f; --danger-text: #fca5a5; --focus: #93c5fd; --series-1: #3987e5; --series-2: #d95926;
+  color-scheme: dark;
+}
+:root.daylight {
+  --bg: #f3f6fa; --surface: #fff; --raised: #e6ebf2; --border: rgba(15, 23, 42, 0.14); --control: #64748b;
+  --text: #141b2b; --muted: #4a5870; --four: #047857; --six: #b45309; --wicket: #c81e1e; --extra: #4338ca;
+  --on-accent: #fff; --turf: #a9d9b4; --danger-text: #b91c1c; --focus: #1d4ed8; --series-1: #2a78d6; --series-2: #eb6834;
+  color-scheme: light;
+}
+@theme inline {
+  --color-bg: var(--bg); --color-surface: var(--surface); --color-raised: var(--raised); --color-line: var(--border); --color-control: var(--control);
+  --color-ink: var(--text); --color-muted: var(--muted); --color-four: var(--four); --color-six: var(--six); --color-wicket: var(--wicket);
+  --color-danger: var(--danger-text); --color-on-accent: var(--on-accent);
+  --font-sans: 'Plus Jakarta Sans', system-ui, sans-serif; --font-hand: Kalam, cursive;
+}
+
+@layer base {
+  body { font: 500 16px/1.45 var(--font-sans); color: var(--text); background: var(--bg); font-variant-numeric: tabular-nums; }
+  button { cursor: pointer; touch-action: manipulation; transition: transform 0.12s ease-out, background-color 0.15s, border-color 0.15s; }
+  button:active:enabled { transform: scale(0.96); }
+  button:disabled { cursor: not-allowed; }
+  :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+  h2 { font-size: 18px; font-weight: 800; }
+  a { text-underline-offset: 3px; }
+}
+
+@layer components {
+  .wrap { max-width: 1080px; margin-inline: auto; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 14px; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 0 16px; border-radius: 12px; font-weight: 700; font-size: 15px; background: var(--text); color: var(--bg); }
+  .btn:disabled { opacity: 0.55; }
+  .chip { display: inline-flex; align-items: center; gap: 7px; flex: none; min-height: 44px; padding: 0 14px; border: 1px solid var(--control); border-radius: 22px; font-size: 14px; font-weight: 700; white-space: nowrap; }
+  .chip:hover:enabled { border-color: var(--text); }
+  .chip[aria-pressed='true'] { background: var(--text); color: var(--bg); }
+  .field { width: 100%; min-width: 0; height: 48px; border-radius: 12px; border: 1px solid var(--control); background: var(--surface); padding: 0 14px; }
+  .scroller { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 3px; margin: -3px; }
+  .bone { border-radius: 8px; background: var(--raised); animation: fade 1.3s infinite alternate ease-in-out; }
+
+  .flag { display: inline-block; width: 26px; height: 19px; border-radius: 3px; background-size: cover; background-position: center; box-shadow: 0 0 0 1px var(--border); flex: none; }
+  .live-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--wicket); animation: blink 1.4s infinite; }
+  .live-dot.off { background: var(--six); }
+
+  .board { position: sticky; top: 0; z-index: 9; background: var(--surface); border-bottom: 1px solid var(--border); }
+  .board::before { content: ''; display: block; height: 5px; background: linear-gradient(90deg, var(--f1) 0 33.3%, var(--f2) 0 66.6%, var(--f3) 0); }
+  .ball { flex: none; display: grid; place-items: center; min-width: 25px; height: 25px; padding: 0 4px; border-radius: 13px; font-size: 13px; font-weight: 800; background: var(--raised); }
+  .ball.four { background: var(--four); color: var(--on-accent); }
+  .ball.six { background: var(--six); color: var(--on-accent); }
+  .ball.wicket { background: var(--wicket); color: var(--on-accent); }
+  .ball.extra { color: var(--extra); box-shadow: inset 0 0 0 1.5px var(--extra); }
+
+  .clock { width: 100px; height: 100px; flex: none; }
+  .clock .slot { fill: var(--bg); stroke: var(--control); stroke-width: 1.5; }
+  .clock .slot.on { fill: var(--raised); stroke: var(--text); }
+  .clock .slot.four { fill: var(--four); } .clock .slot.six { fill: var(--six); } .clock .slot.wicket { fill: var(--wicket); }
+  .clock text { font-size: 9.5px; font-weight: 800; text-anchor: middle; fill: var(--text); }
+  .clock text.four, .clock text.six, .clock text.wicket { fill: var(--on-accent); }
+  .clock .face { transform-origin: 40px 40px; animation: beat var(--beat, 0.8s) infinite; }
+  .clock .hand { transform-origin: 40px 40px; transition: transform 0.35s cubic-bezier(0.3, 1.6, 0.5, 1); }
+  .clock.stopped .face { animation: none; opacity: 0.6; }
+  .clock.stopped .hand { animation: stuck 0.5s infinite alternate; }
+  .heart { fill: var(--wicket); animation: beat var(--beat, 0.8s) infinite; }
+  .trace { fill: none; stroke: var(--wicket); stroke-width: 2; stroke-linejoin: round; stroke-dasharray: 60 40; animation: trace calc(var(--beat, 0.8s) * 2) linear infinite; }
+
+  .pick { min-height: 64px; border: 1.5px solid var(--control); border-radius: 12px; }
+  .pick:hover:enabled { border-color: var(--text); }
+  .pick[aria-pressed='true'] { background: var(--text); color: var(--bg); }
+  .pick:disabled:not([aria-pressed='true']) { opacity: 0.6; }
+
+  .feed li { border-bottom: 1px solid var(--border); }
+  .feed button { display: grid; grid-template-columns: 40px 34px 1fr; gap: 8px; align-items: center; width: 100%; text-align: left; padding: 11px 0; min-height: 48px; }
+  .feed li.six, .feed li.wicket { background: var(--surface); margin: 6px -8px; padding: 3px 8px; border-radius: 12px; font-weight: 700; border: 0; }
+  .feed li.wicket p { color: var(--danger-text); }
+  .feed li:first-child { animation: arrive 0.3s ease-out; }
+
+  .sheet { overflow-x: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
+  .sheet table { border-collapse: collapse; width: 100%; font-size: 15px; }
+  .sheet th, .sheet td { padding: 10px 11px; text-align: right; border-bottom: 1px solid var(--border); font-weight: 500; white-space: nowrap; }
+  .sheet th:first-child { text-align: left; position: sticky; left: 0; background: var(--surface); font-weight: 700; }
+  .sheet thead th { color: var(--muted); font-size: 14px; }
+  .sheet tr:last-child > * { border-bottom: 0; }
+
+  .tabs { position: fixed; inset: auto 0 0; z-index: 10; background: var(--surface); border-top: 1px solid var(--border); padding-bottom: env(safe-area-inset-bottom); }
+  .tabs button { flex: 1; min-height: 60px; font-size: 13px; font-weight: 700; color: var(--muted); display: grid; place-items: center; align-content: center; gap: 2px; }
+  .tabs [aria-current] { color: var(--text); box-shadow: inset 0 3px var(--text); }
+
+  dialog { margin: auto; width: min(420px, calc(100vw - 28px)); background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 18px; padding: 20px; }
+  dialog::backdrop { background: rgba(4, 7, 13, 0.7); }
+}
+
+@media (min-width: 900px) {
+  .clock { width: 112px; height: 112px; }
+  .split { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 0 20px; align-items: start; }
+  .split > .stage { position: sticky; top: 176px; }
+  .stage canvas { border-radius: 14px; }
+}
+@keyframes beat { 0%, 45%, 100% { transform: scale(1); } 12% { transform: scale(1.12); } 24% { transform: scale(1); } 33% { transform: scale(1.06); } }
+@keyframes trace { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+@keyframes blink { 50% { opacity: 0.35; } }
+@keyframes stuck { to { transform: rotate(-14deg); } }
+@keyframes fade { to { opacity: 0.45; } }
+@keyframes arrive { from { opacity: 0; transform: translateY(-8px); } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

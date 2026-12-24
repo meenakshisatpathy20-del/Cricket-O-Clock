@@ -8,7 +8,7 @@ import { templateLine } from '../../src/server/ai/templates.ts';
 import { applyBall, currentInnings, newMatch } from '../../src/engine/rules.ts';
 import { nextBall } from '../../src/engine/simulator.ts';
 import type { BallFacts } from '../../src/shared/types.ts';
-import { ABUSE, FINE } from '../fixtures.ts';
+import { ABUSE, FINE } from '../../src/server/ai/moderation-examples.ts';
 
 const ball: BallFacts = { innings: 1, over: 5, ballInOver: 3, batter: 'Kabir Sethia', nonStriker: 'Dev Malhani', bowler: 'Jai Walkerby', runs: 4, extras: 0, extraType: null, isWicket: false, wicketType: null, freeHit: false, zone: 'cover', angle: 50, distance: 1 };
 const facts = JSON.stringify({ batter: ball.batter, bowler: ball.bowler, runsOffBat: 4, place: ball.zone, scoreAfter: '45/2' });
