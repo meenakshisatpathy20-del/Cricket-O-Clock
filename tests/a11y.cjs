@@ -15,6 +15,10 @@ const axe = require.resolve('axe-core/axe.min.js');
     };
     await page.goto(base); await page.waitForSelector('[data-testid=score]'); await page.waitForTimeout(3000);
     for (const tab of ['Live', 'Card', 'Chat', 'Ask', 'Ranks']) { await page.click(`nav button:has-text("${tab}")`); await page.waitForTimeout(200); await check(`${theme} ${tab}`); }
+    await page.click('nav button:has-text("Live")');
+    for (const view of ['Stadium', 'My seat']) { await page.click(`button:text-is("${view}")`); await page.waitForTimeout(300); await check(`${theme} ${view}`); }
+    await page.click('button:has-text("Play this ball")'); await page.waitForTimeout(200); await check(`${theme} play this ball`); await page.keyboard.press('Escape');
+    await page.click('.if-only >> nth=0'); await page.click('dialog[open] .chip >> nth=0'); await page.waitForTimeout(1500); await check(`${theme} if only`); await page.keyboard.press('Escape');
     await page.click('[aria-label="Join or log in"]'); await check(`${theme} login`);
     for (const p of ['/proof', '/updates']) { await page.goto(base + p); await page.waitForTimeout(800); await check(theme + p); }
   }));

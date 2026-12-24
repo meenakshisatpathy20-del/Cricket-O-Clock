@@ -14,17 +14,17 @@ export const metadata: Metadata = {
   description: 'A live, ball-by-ball match centre for hearts that beat ball by ball. Predict each over, chat with fans and ask the match anything. No ads.',
   manifest: '/manifest.webmanifest',
   icons: { icon: '/icon.svg', apple: '/icon-192.png' },
-  appleWebApp: { capable: true, title: "Cricket O'Clock", statusBarStyle: 'black-translucent' },
+  appleWebApp: { capable: true, title: "Cricket O'Clock", statusBarStyle: 'default' },
   openGraph: { title: "Cricket O'Clock", description: "It's always cricket o'clock.", type: 'website', images: ['/icon-512.png'] },
 };
-export const viewport: Viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover', themeColor: '#090d16' };
+export const viewport: Viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover', themeColor: '#f3f6fa' };
 
-// Runs before the first paint, so a daylight fan never sees a dark flash.
-const theme = `try{if(localStorage.getItem('coc:theme')==='day')document.documentElement.classList.add('daylight')}catch(e){}`;
+// Daylight is the default. This runs before the first paint, so a fan who chose floodlights never sees a white flash.
+const theme = `try{if(localStorage.getItem('coc:theme')==='night')document.documentElement.classList.remove('daylight')}catch(e){}`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" className="daylight" suppressHydrationWarning>
       <head><script dangerouslySetInnerHTML={{ __html: theme }} /></head>
       <body>{children}<Analytics /></body>
     </html>

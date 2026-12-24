@@ -1,6 +1,7 @@
 'use client';
 import { useMemo, useState } from 'react';
 import type { Ball, InningsSummary } from '../shared/types.ts';
+import { TEAMS } from '../shared/teams.ts';
 import { ballName, kind, mark } from '../lib/format.ts';
 
 const FILTERS = ['All', 'Wickets', 'Boundaries', 'Milestones'] as const;
@@ -18,7 +19,7 @@ function milestones(balls: Ball[]): Map<number, string> {
   return found;
 }
 
-export function Feed({ balls, summaries, cycle, onReplay }: { balls: Ball[]; summaries: InningsSummary[]; cycle: number; onReplay: (b: Ball) => void }) {
+export function Feed({ balls, summaries, cycle, onReplay, onIfOnly }: { balls: Ball[]; summaries: InningsSummary[]; cycle: number; onReplay: (b: Ball) => void; onIfOnly: (b: Ball) => void }) {
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>('All');
   const [only, setOnly] = useState<{ title: string; seqs: number[] } | null>(null);
   const [count, setCount] = useState(20);
@@ -26,11 +27,11 @@ export function Feed({ balls, summaries, cycle, onReplay }: { balls: Ball[]; sum
   const shown = balls.filter((b) => (only ? only.seqs.includes(b.seq) : filter === 'All' || (filter === 'Wickets' ? b.isWicket : filter === 'Boundaries' ? b.runs === 4 || b.runs === 6 : special.has(b.seq)))).reverse();
   return (
     <div>
-      {summaries.filter((s) => s.cycle === cycle).slice(-1).map((s) => (
-        <section key={s.innings} className="card mt-3.5" aria-label="Innings summary">
-          <p className="text-[13px] font-bold text-muted">Innings {s.innings} in three moments{s.source === 'ai' ? ' · worded by AI, numbers from the scorebook' : ''}</p>
+      {summaries.slice(0, 1).map((s) => (
+        <section key={`${s.cycle}-${s.innings}`} className="card mt-3.5" aria-label="Innings summary">
+          <p className="text-[13px] font-bold text-muted">{s.cycle === cycle ? `Innings ${s.innings}` : `Last match, ${TEAMS[s.team].name}’s innings`} in three moments{s.source === 'ai' ? ' · worded by AI, numbers from the scorebook' : ''}</p>
           <h2 className="mt-1">{s.headline}</h2>
-          <ol className="mt-1">{s.highlights.map((h, i) => <li key={i}><button className="flex min-h-11 w-full items-center gap-3 py-1.5 text-left" onClick={() => setOnly({ title: h.text, seqs: h.seqs })}><span className="font-hand text-xl text-six">{i + 1}</span><span className="underline decoration-control underline-offset-4">{h.text}</span></button></li>)}</ol>
+          <ol className="mt-1">{s.highlights.map((h, i) => <li key={i}><button disabled={!h.seqs.some((q) => balls.some((b) => b.seq === q))} className="flex min-h-11 w-full items-center gap-3 py-1.5 text-left" onClick={() => setOnly({ title: h.text, seqs: h.seqs })}><span className="font-hand text-xl text-six">{i + 1}</span><span className="underline decoration-control underline-offset-4">{h.text}</span></button></li>)}</ol>
         </section>
       ))}
       <div className="scroller !my-2.5" role="group" aria-label="Filter commentary">
@@ -45,6 +46,7 @@ export function Feed({ balls, summaries, cycle, onReplay }: { balls: Ball[]; sum
                 <span className="text-[15px] text-muted">{ballName(b)}</span><span className={`ball justify-self-start ${kind(b)}`}>{mark(b)}</span>
                 <span><p>{b.commentary}</p>{special.has(b.seq) && <span className="text-sm font-bold text-six">★ {special.get(b.seq)}</span>}{b.commentarySource === 'ai' && <span className="ml-0 text-xs text-muted"> AI, fact-checked</span>}</span>
               </button>
+              <button className="if-only" onClick={() => onIfOnly(b)} aria-label={`If only: change ball ${ballName(b)}`}>If only…</button>
             </li>
           ))}
         </ol>

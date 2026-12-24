@@ -73,10 +73,15 @@
   .pick:disabled:not([aria-pressed='true']) { opacity: 0.6; }
 
   .feed li { border-bottom: 1px solid var(--border); }
-  .feed button { display: grid; grid-template-columns: 40px 34px 1fr; gap: 8px; align-items: center; width: 100%; text-align: left; padding: 11px 0; min-height: 48px; }
+  .feed li { display: flex; align-items: center; gap: 6px; }
+  .feed .if-only { flex: none; min-height: 44px; padding: 0 10px; font: 700 15px/1 var(--font-hand); color: var(--muted); border-radius: 10px; }
+  .feed .if-only:hover { color: var(--text); background: var(--raised); }
+  .feed button:not(.if-only) { min-width: 0; display: grid; grid-template-columns: 40px 34px 1fr; gap: 8px; align-items: center; width: 100%; text-align: left; padding: 11px 0; min-height: 48px; }
   .feed li.six, .feed li.wicket { background: var(--surface); margin: 6px -8px; padding: 3px 8px; border-radius: 12px; font-weight: 700; border: 0; }
   .feed li.wicket p { color: var(--danger-text); }
   .feed li:first-child { animation: arrive 0.3s ease-out; }
+
+  .shot { stroke-dasharray: 1; animation: fly 0.9s ease-out; }
 
   .sheet { overflow-x: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
   .sheet table { border-collapse: collapse; width: 100%; font-size: 15px; }
@@ -104,5 +109,6 @@
 @keyframes blink { 50% { opacity: 0.35; } }
 @keyframes stuck { to { transform: rotate(-14deg); } }
 @keyframes fade { to { opacity: 0.45; } }
+@keyframes fly { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 @keyframes arrive { from { opacity: 0; transform: translateY(-8px); } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

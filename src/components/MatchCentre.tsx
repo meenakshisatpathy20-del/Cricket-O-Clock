@@ -8,7 +8,7 @@ import { currentInnings } from '../engine/rules.ts';
 import { matchPulse } from '../engine/insight.ts';
 import { MatchFeed, type View } from '../lib/feed.ts';
 import { Sketch } from '../lib/sketch.ts';
-import { setSession, useSession } from '../lib/api.ts';
+import { api, setSession, useSession } from '../lib/api.ts';
 import { plural } from '../lib/format.ts';
 import { Brand, Flag } from './Brand.tsx';
 import { AdminBar, AuthDialog, Dialog } from './Dialogs.tsx';
@@ -17,10 +17,16 @@ import { Feed } from './Feed.tsx';
 import { Predict } from './Predict.tsx';
 import { Pulse, Scoreboard } from './Scoreboard.tsx';
 import { Scorecard } from './Scorecard.tsx';
+import { IfOnly } from './IfOnly.tsx';
+import { PlayBall } from './PlayBall.tsx';
+import { MySeat } from './MySeat.tsx';
+import { Stadium } from './Stadium.tsx';
 import { Ask, Chat, Ranks } from './Social.tsx';
 
 const BallIcon = ({ size }: { size?: number }) => <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M8 4.5q4 7.5 0 15M16 4.5q-4 7.5 0 15" /></svg>;
 const TABS = [['Live', BallIcon], ['Card', ScrollText], ['Chat', MessageCircle], ['Ask', MessageCircleQuestion], ['Ranks', ChartNoAxesColumn]] as const;
+const SCENES = [['pitch', 'Pitch side'], ['stadium', 'Stadium'], ['seat', 'My seat']] as const;
+type Scene = (typeof SCENES)[number][0];
 type Tab = (typeof TABS)[number][0];
 const STATUS: Record<View['status'], string> = { loading: 'Connecting', live: 'Live', syncing: 'Catching up', reconnecting: 'Reconnecting', offline: 'Offline', error: 'Not found' };
 
@@ -31,7 +37,7 @@ export function MatchCentre({ matchId }: { matchId: string }) {
   const [tab, setTab] = useState<Tab>('Live'), [login, setLogin] = useState(false), [account, setAccount] = useState(false), [delay, setDelay] = useState(0);
   const canvas = useRef<HTMLCanvasElement>(null), sketch = useRef<Sketch | null>(null);
   const { state, balls, status } = view, last = balls.at(-1), inn = state && currentInnings(state);
-  const [news, setNews] = useState('');
+  const [news, setNews] = useState(''), [scene, setScene] = useState<Scene>('pitch'), [stand, setStand] = useState('A'), [batting, setBatting] = useState<Ball | null>(null), [changed, setChanged] = useState<Ball | null>(null);
 
   useEffect(() => { feed.start(); return () => feed.stop(); }, [feed]);
   useEffect(() => { feed.delay = delay; }, [feed, delay]);
@@ -39,6 +45,10 @@ export function MatchCentre({ matchId }: { matchId: string }) {
   const ready = Boolean(state);
   useEffect(() => { if (!canvas.current) return; const s = new Sketch(canvas.current); sketch.current = s; return () => { s.destroy(); sketch.current = null; }; }, [ready]);
   useEffect(() => { if (inn) sketch.current?.setTeams(inn.team, inn.bowlingTeam); }, [inn?.team, inn?.bowlingTeam, ready]);
+
+  // Wide screens show the pitch all the time, so the second view starts as the stadium.
+  useEffect(() => { if (matchMedia('(min-width: 900px)').matches) setScene('stadium'); }, []);
+  const mySeat = view.seats.find((s) => s.userId === session?.user.id)?.seat ?? '';
 
   // A new ball arrived live: act it out, and tell screen readers about the big moments only.
   useEffect(() => {
@@ -48,13 +58,32 @@ export function MatchCentre({ matchId }: { matchId: string }) {
     if (state.result?.winner) { const t = setTimeout(() => sketch.current?.win(state.result!.winner!), 1100); setNews(state.result.text); return () => clearTimeout(t); }
   }, [view.fresh]);
 
+  // Moments worth a banner on any tab: an innings ends, someone wins, or your prediction is scored.
+  const [notice, setNotice] = useState('');
+  useEffect(() => { if (!notice) return; const t = setTimeout(() => setNotice(''), 9000); return () => clearTimeout(t); }, [notice]);
+  useEffect(() => {
+    if (!view.fresh || !state || !inn?.closed) return;
+    const team = TEAMS[inn.team].name;
+    setNotice(state.result ? `${state.result.text}! Next match starts now.` : `Innings over: ${team} make ${inn.runs}/${inn.wickets}. ${TEAMS[inn.bowlingTeam].name} need ${inn.runs + 1} to win.`);
+  }, [view.fresh]);
+  useEffect(() => {
+    const s = view.settled;
+    if (!s || !session || delay) return;
+    api<{ predictions: { cycle: number; innings: number; over: number; points: number | null }[] }>(`/api/matches/${matchId}/predictions`).then(({ predictions }) => {
+      const p = predictions.find((x) => x.cycle === s.cycle && x.innings === s.innings && x.over === s.over);
+      if (p && p.points !== null) setNotice((n) => `${p.points === 10 ? 'Spot on! +10' : p.points ? 'So close! +3' : 'Not this time. +0'} points: over ${s.over} went for ${s.runs}.${n ? ` ${n}` : ''}`);
+    }).catch(() => {});
+  }, [view.settled]);
+
   if (status === 'error') return <main className="wrap grid min-h-dvh place-content-center gap-4 p-6 text-center"><p className="font-hand text-3xl">No such match.</p><Link href="/" className="btn">Go to the live match</Link></main>;
 
   const bat = TEAMS[inn?.team ?? 'IND'], bowl = TEAMS[inn?.bowlingTeam ?? 'AUS'], stripes = bat.stripes;
   const colours = { '--a': bat.accent, '--b': bowl.accent, '--f1': stripes[0], '--f2': stripes[1], '--f3': stripes[2], '--beat': `${state ? (60 / matchPulse(state, last?.runs, last?.isWicket)).toFixed(2) : 0.8}s` } as React.CSSProperties;
+  // Wides can't be hit, and a match needs its first balls in memory to be rebuilt.
+  const playable = balls.findLast((b) => b.extraType !== 'wide') ?? null;
   const cut = status === 'reconnecting' || status === 'offline';
   const go = (t: Tab) => { setTab(t); scrollTo({ top: Math.min(scrollY, 114) }); };
-  const replay = (b: Ball) => { sketch.current?.play(b); if (scrollY > 200) scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); };
+  const replay = (b: Ball) => { if (!matchMedia('(min-width: 900px)').matches) setScene('pitch'); sketch.current?.play(b); if (scrollY > 200) scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); };
   const flip = () => { const day = document.documentElement.classList.toggle('daylight'); try { localStorage.setItem('coc:theme', day ? 'day' : 'night'); } catch { /* fine */ } };
 
   return (
@@ -72,18 +101,26 @@ export function MatchCentre({ matchId }: { matchId: string }) {
         <div role="status">
           {cut && <p className="bg-six px-3.5 py-2 text-[15px] font-bold text-on-accent">{status === 'offline' ? 'You’re offline.' : 'Hold on, we’ve lost signal.'} {state ? `This is the score ${view.savedAt && !view.fresh ? `saved at ${new Date(view.savedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : 'at the last ball you saw'}. We’ll catch you up.` : 'We’ll keep trying.'}</p>}
           {!cut && view.missed && view.missed.balls > 0 && <p className="bg-six px-3.5 py-2 text-[15px] font-bold text-on-accent">You missed {plural(view.missed.balls, 'ball')}: {plural(view.missed.runs, 'run')}, {plural(view.missed.wickets, 'wicket')}. All caught up, nothing lost.</p>}
+          {!cut && !view.missed?.balls && notice && <p className="bg-ink px-3.5 py-2 text-[15px] font-bold text-bg">{notice}</p>}
         </div>
       </header>
       <main className="wrap split">
         {/* On a phone the other tabs open straight at their content; the score stays pinned above. */}
         <div className={`stage ${tab === 'Live' ? '' : 'max-[899px]:hidden'}`}>
-          {state ? <><canvas ref={canvas} className="block h-[196px] w-full" role="img" aria-label="Sketch of the latest ball. The commentary describes every ball in words." /><Pulse state={state} last={last} /></> : <div className="bone m-3.5 h-[180px]" />}
+          {state ? <>
+            {/* Phones show one view at a time; wide screens keep the pitch on top. */}
+            <canvas ref={canvas} className={`h-[196px] w-full min-[900px]:block ${scene === 'pitch' ? 'block' : 'hidden'}`} role="img" aria-label="Sketch of the latest ball. The commentary describes every ball in words." />
+            <div className="flex gap-2 px-3.5 pb-1 pt-3" role="group" aria-label="Choose a view">{SCENES.map(([v, label]) => <button key={v} className={`chip flex-1 justify-center !px-2 ${v === 'pitch' ? 'min-[900px]:hidden' : ''}`} aria-pressed={scene === v} onClick={() => setScene(v)}>{label}</button>)}</div>
+            <div className={scene === 'stadium' ? '' : 'hidden'}><Stadium state={state} balls={balls} missed={view.missed?.balls ?? 0} seats={view.seats} mySeat={mySeat} onStand={(s) => { setStand(s); setScene('seat'); }} /></div>
+            {scene === 'seat' && <MySeat matchId={matchId} state={state} view={view} mySeat={mySeat} stand={stand} setStand={setStand} userId={session?.user.id} onLogin={() => setLogin(true)} />}
+            <div className="px-3.5 pt-3"><button className="btn w-full" disabled={!playable} onClick={() => setBatting(playable)}>Play this ball yourself</button></div>
+            <Pulse state={state} last={last} /></> : <div className="bone m-3.5 h-[180px]" />}
           <Extras feed={feed} view={view} delay={delay} setDelay={setDelay} />
           {session?.user.role === 'admin' && <AdminBar matchId={matchId} />}
         </div>
         <div className="min-h-[60dvh] min-w-0 px-3.5 pb-6 pt-3">
           {!state ? <div className="grid gap-3"><div className="bone h-32" />{[1, 2, 3, 4].map((i) => <div key={i} className="bone h-10" />)}</div> : <>
-            {tab === 'Live' && <><Predict matchId={matchId} state={state} view={view} delayed={delay > 0} onLogin={() => setLogin(true)} /><Feed balls={balls} summaries={view.summaries} cycle={state.cycle} onReplay={replay} /></>}
+            {tab === 'Live' && <><Predict matchId={matchId} state={state} view={view} delayed={delay > 0} onLogin={() => setLogin(true)} /><Feed balls={balls} summaries={view.summaries} cycle={state.cycle} onReplay={replay} onIfOnly={setChanged} /></>}
             {tab === 'Card' && <Scorecard state={state} balls={balls} />}
             {tab === 'Chat' && <Chat matchId={matchId} messages={view.chat} onLogin={() => setLogin(true)} />}
             {tab === 'Ask' && <Ask matchId={matchId} />}
@@ -98,6 +135,8 @@ export function MatchCentre({ matchId }: { matchId: string }) {
       </footer>
       <nav className="tabs" aria-label="Match sections"><div className="mx-auto flex max-w-[560px]">{TABS.map(([t, Icon]) => <button key={t} aria-current={t === tab ? 'page' : undefined} onClick={() => go(t)}><Icon size={23} aria-hidden />{t}</button>)}</div></nav>
       <p className="sr-only" aria-live="polite">{news}</p>
+      <IfOnly ball={changed} balls={balls} state={state} onClose={() => setChanged(null)} />
+      <PlayBall ball={batting} balls={balls} state={state} onClose={() => setBatting(null)} />
       <AuthDialog open={login} onClose={() => setLogin(false)} />
       <Dialog open={account} title={session?.user.name ?? ''} onClose={() => setAccount(false)}>
         <p className="text-muted">{session?.user.email.endsWith('@guest.cricketoclock.app') ? 'You’re a guest. Your points live on this device only.' : session?.user.email}{session?.user.role === 'admin' ? ' (admin)' : ''}</p>

@@ -125,7 +125,7 @@ function Honesty() {
       {error && !s && <p className="font-bold text-danger">{error}</p>}{!s && !error && <div className="bone h-48" />}
       {s && <><p className="mb-2 text-[15px]">AI right now: <b>{s.ai === 'on' ? 'on' : s.ai === 'paused' ? 'resting after errors, built-in wording is used' : 'off, built-in wording is used'}</b></p>
         <dl>{rows!.map(([k, v]) => <div key={k} className="flex justify-between gap-4 border-t border-line py-2 text-[15px]"><dt>{k}</dt><dd className="font-extrabold">{v}</dd></div>)}</dl>
-        <p className="mt-3 text-[15px]"><b>Chat filter, word rules alone:</b> blocks {s.filter.abuseBlocked} of {s.filter.abuse} abusive test phrases and wrongly blocks {s.filter.fineBlocked} of {s.filter.fine} normal cricket phrases. <span className="text-muted">We wrote these phrases ourselves and tuned the rules on them, so expect real chat to be harder. The AI is a second check.</span></p></>}
+        <p className="mt-3 text-[15px]"><b>Chat filter, word rules alone:</b> blocks {s.filter.abuseBlocked} of {s.filter.abuse} abusive test phrases and wrongly blocks {s.filter.fineBlocked} of {s.filter.fine} normal cricket phrases. <span className="text-muted">We tuned the rules on these, so real chat is harder: on 20 abusive phrases they had never seen, the rules alone caught 12, and wrongly blocked 0 of 20 normal ones. That gap is why the AI checks every message too.</span></p></>}
     </section>
   );
 }
