@@ -25,7 +25,7 @@ export function factsOf(b: Ball): string {
 }
 /** Asks for a line for each ball and checks every one. Lines with a problem are never used. */
 export async function writeLines(batch: Ball[]): Promise<{ ball: Ball; text: string; problem: string | null }[]> {
-  const reply = await askJson<{ lines?: { seq: number; text: string }[] }>(SYSTEM, batch.map((b) => `seq ${b.seq}: ${factsOf(b)}`).join('\n'), 8000, 90 * batch.length + 400, true);
+  const reply = await askJson<{ lines?: { seq: number; text: string }[] }>(SYSTEM, batch.map((b) => `seq ${b.seq}: ${factsOf(b)}`).join('\n'), 8000, 90 * batch.length + 400, 'lines');
   return batch.map((ball) => {
     const text = reply.lines?.find((l) => Number(l.seq) === ball.seq)?.text, line = typeof text === 'string' ? plainHyphens(text.trim()) : '';
     return line ? { ball, text: line, problem: checkCommentary(line, ball, factsOf(ball)) } : { ball, text: '', problem: 'missing' };

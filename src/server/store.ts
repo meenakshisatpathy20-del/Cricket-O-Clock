@@ -144,9 +144,31 @@ export async function saveChat(matchId: string, { id: userId, name, shirt }: { i
   const [m] = await db.insert(t.chatMessages).values({ id, matchId, userId, text }).onConflictDoNothing().returning();
   return m ? { id: m.id, matchId, userId, name, shirt, text, ts: m.createdAt.getTime() } : null;
 }
+const REPORTS_TO_HIDE = 3;
+/** Three different fans, or one admin, take a message down. The row stays, so an admin can still see what was said. */
+export async function reportChat(matchId: string, messageId: string, by: { id: string; role: string }): Promise<'unknown' | 'own' | 'counted' | 'hidden'> {
+  return db.transaction(async (tx) => {
+    // The lock makes reports of one message wait for each other, so the third is always noticed.
+    const [m] = await tx.select().from(t.chatMessages).where(and(eq(t.chatMessages.id, messageId), eq(t.chatMessages.matchId, matchId))).for('update');
+    if (!m) return 'unknown';
+    if (m.userId === by.id && by.role !== 'admin') return 'own';
+    await tx.insert(t.chatReports).values({ messageId, userId: by.id }).onConflictDoNothing();
+    const reports = await tx.$count(t.chatReports, eq(t.chatReports.messageId, messageId));
+    if (by.role !== 'admin' && reports < REPORTS_TO_HIDE) return 'counted';
+    await tx.update(t.chatMessages).set({ hidden: true }).where(eq(t.chatMessages.id, messageId));
+    return 'hidden';
+  });
+}
+/** The match as it was just after ball `seq`, rebuilt from the stored balls. Null if we don't have that ball. */
+export async function matchAt(matchId: string, seq: number, maxOvers: number): Promise<{ state: MatchState; balls: Ball[] } | null> {
+  const [ball] = await db.select().from(t.balls).where(and(eq(t.balls.matchId, matchId), eq(t.balls.seq, seq)));
+  if (!ball) return null;
+  const balls = (await cycleBalls(matchId, ball.cycle)).filter((b) => b.seq <= seq);
+  return { state: replay(ball.cycle, balls[0].seq - 1, maxOvers, balls), balls };
+}
 export async function recentChat(matchId: string): Promise<ChatMessage[]> {
   const rows = await db.select({ m: t.chatMessages, name: t.users.name, shirt: t.users.shirt }).from(t.chatMessages).innerJoin(t.users, eq(t.users.id, t.chatMessages.userId))
-    .where(eq(t.chatMessages.matchId, matchId)).orderBy(desc(t.chatMessages.createdAt)).limit(50);
+    .where(and(eq(t.chatMessages.matchId, matchId), eq(t.chatMessages.hidden, false))).orderBy(desc(t.chatMessages.createdAt)).limit(50);
   return rows.reverse().map(({ m, name, shirt }) => ({ id: m.id, matchId, userId: m.userId, name, shirt, text: m.text, ts: m.createdAt.getTime() }));
 }
 

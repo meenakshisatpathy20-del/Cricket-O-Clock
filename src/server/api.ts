@@ -23,7 +23,7 @@ import { room, viewers } from './hub.ts';
 import { waitTime, waitToSpend } from './limits.ts';
 import { simulate } from './play.ts';
 import { isPushAddress, pushKey, removePush, savePush } from './push.ts';
-import { ballsAfter, cycleBalls, fanStats, getMatch, lastFansPlayer, leaderboard, MATCHES, myPlayerVote, myPredictions, playerVotes, recentChat, recentCrashes, recentResults, saveChat, saveCrash, savePrediction, seatsTaken, sentBefore, standBoard, summaries, takeSeat, verify, votePlayer, votesFor } from './store.ts';
+import { ballsAfter, cycleBalls, fanStats, getMatch, lastFansPlayer, leaderboard, matchAt, MATCHES, myPlayerVote, myPredictions, playerVotes, recentChat, recentCrashes, recentResults, reportChat, saveChat, saveCrash, savePrediction, seatsTaken, sentBefore, standBoard, summaries, takeSeat, verify, votePlayer, votesFor } from './store.ts';
 
 /** Takes out hidden control characters: one that the database refuses, and ones that flip the text around them. */
 const typed = z.string().transform((s) => s.replace(/[\p{Cc}\u200e\u200f\u202a-\u202e\u2066-\u2069]+/gu, ' '));
@@ -32,7 +32,7 @@ const signupBody = z.object({ email, password: z.string().min(6, 'Password needs
 const loginBody = z.object({ email, password: z.string().min(1).max(200) });
 const predictionBody = z.object({ innings: z.union([z.literal(1), z.literal(2)]), over: z.number().int().min(1), bucket: z.enum(BUCKETS), cycle: z.number().int().min(0).optional() });
 const chatBody = z.object({ text: typed.pipe(z.string().trim().min(1, 'Write a message first').max(280, 'Keep it under 280 characters')), id: z.uuid().optional() });
-const askBody = z.object({ question: typed.pipe(z.string().trim().min(2, 'Ask a question first').max(300, 'Keep it under 300 characters')) });
+const askBody = z.object({ question: typed.pipe(z.string().trim().min(2, 'Ask a question first').max(300, 'Keep it under 300 characters')), seq: z.number().int().min(1).optional() });
 const seatBody = z.object({ seat: z.string().refine((s) => parseSeat(s) !== null, 'No such seat') });
 const shirtBody = z.object({ shirt: z.string().refine((s) => parseShirt(s) !== null, 'Pick a team and a number from 0 to 99') });
 const playerBody = z.object({ player: z.string().min(1).max(60), cycle: z.number().int().min(0) });
@@ -139,6 +139,18 @@ export function addApi(app: FastifyInstance) {
     return reply.code(201).send({ message });
   });
 
+  // No filter is perfect, so fans can take down what slips through.
+  app.post('/api/matches/:id/chat/:message/report', fan, async (req, reply) => {
+    const id = matchId(req), message = z.uuid().parse((req.params as { message: string }).message);
+    const wait = await waitTime(`chat-report:${req.user.id}`, 10, 60_000);
+    if (wait > 0) return tooMany(reply, wait, 'That is a lot of reports. Try again in a minute.');
+    const done = await reportChat(id, message, req.user);
+    if (done === 'unknown') return reply.code(404).send({ error: 'No such message' });
+    if (done === 'own') return reply.code(409).send({ error: 'You can’t report your own message' });
+    if (done === 'hidden') { count('chat_hidden'); await publish('event', { type: 'chat_hidden', matchId: id, id: message }); }
+    return reply.code(202).send({ hidden: done === 'hidden' });
+  });
+
   // The fans' player of the match.
   const votesNow = async (id: string, cycle: number, userId?: string) => {
     const [votes, mine, last] = await Promise.all([playerVotes(id, cycle), userId ? myPlayerVote(id, cycle, userId) : null, lastFansPlayer(id, cycle)]);
@@ -173,7 +185,7 @@ export function addApi(app: FastifyInstance) {
   });
 
   app.post('/api/matches/:id/ask', open, async (req, reply) => {
-    const { question } = askBody.parse(req.body);
+    const { question, seq } = askBody.parse(req.body);
     const id = matchId(req);
     const user = await userFrom(req);
     const wait = await waitTime(`ask:${user?.id ?? addressOf(req)}`, user ? 20 : 60, 60_000);
@@ -181,6 +193,13 @@ export function addApi(app: FastifyInstance) {
     // After 10 quick questions, the scorebook answers when it can, so one fan can't use up everyone's AI.
     const preferAi = await waitTime(`ask-ai:${user?.id ?? addressOf(req)}`, 10, 60_000) === 0;
     const match = (await getMatch(id))!;
+    if (seq && seq < match.state.seq) {
+      // A fan matching a delayed TV is asking about the match up to the ball they have seen, so later balls stay secret.
+      const then = seq > match.state.seq - 200 ? await matchAt(id, seq, match.state.maxOvers) : null;
+      if (!then) return reply.code(400).send({ error: 'That ball is too long ago' });
+      const known = (await recentResults(id)).filter((r) => r.cycle < then.state.cycle);
+      return askMatch(question, then.state, buildFacts(then.state, then.balls, known), preferAi);
+    }
     const [balls, results] = await Promise.all([cycleBalls(id, match.state.cycle), recentResults(id)]);
     // A ball may have been stored between the two reads, so use only the balls this score knows about.
     return askMatch(question, match.state, buildFacts(match.state, balls.filter((b) => b.seq <= match.state.seq), results), preferAi);

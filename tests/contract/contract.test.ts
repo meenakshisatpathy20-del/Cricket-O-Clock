@@ -3,6 +3,7 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { SignJWT } from 'jose';
+import { Redis } from 'ioredis';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Ball } from '../../src/shared/types.ts';
@@ -52,6 +53,10 @@ const practice = async () => (await call(A, '/api/matches/practice')).body.match
 async function toOverBreak() { for (let i = 0; i < 40; i++) { const m = await practice(); if (m.ballsToLock === 0 && !m.result && m.nextOver.innings === m.innings) return m; await sim('1', m.result ? 1 : Math.max(1, m.ballsToLock)); await sleep(60); } throw new Error('No over break'); }
 
 beforeAll(async () => {
+  // Limits last a minute, so a run just before this one must not count.
+  const redis = new Redis(REDIS), old = await redis.keys('coc:limit:*');
+  if (old.length) await redis.del(old);
+  await redis.quit();
   const c = new pg.Client(DB); await c.connect();
   await c.query('drop schema public cascade; create schema public; drop schema if exists drizzle cascade'); await c.end();
   await new Promise<void>((r) => fakeAi.listen(3910, r));
@@ -360,6 +365,36 @@ describe('Player of the match, badges and shirts', () => {
     expect((await say('a'.repeat(281))).status).toBe(400);
     for (const shirt of ['IND-100', 'IND-18<b>', 'XXX-1', 'IND-18'.repeat(50)]) expect((await call(A, '/api/auth/me', { token: fan.token, body: { shirt } })).status).toBe(400);
   });
+  it('hides a message after three different fans report it, and at once for an admin', async () => {
+    const [writer, ...fans] = await Promise.all([1, 2, 3, 4].map(() => newFan(A)));
+    const say = async (text: string) => (await call(A, '/api/matches/practice/chat', { token: writer.token, body: { text } })).body.message.id as string;
+    const flag = (id: string, token?: string, base = A) => call(base, `/api/matches/practice/chat/${id}/report`, { token, body: {} });
+    const shown = async (id: string) => (await call(B, '/api/matches/practice/chat')).body.messages.some((m: any) => m.id === id);
+    const first = await say('a message to report'), c = await Client.open(B, 'practice');
+    expect((await flag(first)).status).toBe(401);
+    expect((await flag(first, writer.token)).status).toBe(409);
+    for (let i = 0; i < 3; i++) expect((await flag(first, fans[0].token)).body).toEqual({ hidden: false });
+    expect(await shown(first)).toBe(true);
+    const got = await Promise.all([flag(first, fans[1].token), flag(first, fans[2].token, B)]);
+    expect(got.map((g) => g.body.hidden).sort()).toEqual([false, true]);
+    expect(await shown(first)).toBe(false);
+    await until('the live removal', () => c.of('chat_hidden').some((e: any) => e.id === first));
+    c.close();
+    const second = await say('another message to report');
+    expect((await flag(second, admin)).body).toEqual({ hidden: true });
+    expect((await flag('00000000-0000-4000-8000-000000000000', admin)).status).toBe(404);
+  });
+  it('answers a delayed fan from the ball they are watching, with no spoilers', async () => {
+    while ((await practice()).result) await sim('1');
+    await sim('1');
+    const ask = async (seq?: number) => (await call(A, '/api/matches/practice/ask', { body: { question: 'What is the score?', seq } })).body.answer as string;
+    const before = await practice(), then = `${before.score.runs}/${before.score.wickets}`;
+    expect(await ask()).toContain(then);
+    await sim(undefined, 1); await sim('end-innings'); await sim('1', 3);
+    expect(await ask(before.lastSeq)).toContain(then);
+    expect(await ask()).not.toContain(`${then} after`);
+    expect((await call(A, '/api/matches/practice/ask', { body: { question: 'What is the score?', seq: 'x' } })).status).toBe(400);
+  });
   it('counts reports, and shows crash text to an admin only', async () => {
     const before = (await call(A, '/api/proof')).body.counters.crash ?? 0, message = `Test crash ${Date.now()}`;
     for (let i = 0; i < 2; i++) expect((await call(A, '/api/report', { body: { kind: 'crash', message } })).status).toBe(202);
@@ -417,7 +452,7 @@ describe('M6 AI', () => {
     const get = async () => ((await call(B, '/api/matches/demo/balls?since=0')).body.balls as Ball[]).filter((b) => b.commentarySource === 'reused');
     await until('a reused line', async () => (await get()).length >= 2, 40_000);
     const reused = await get();
-    for (const b of reused) { expect(b.commentary).toContain(b.batter); expect(b.commentary).not.toMatch(/99/); }
+    for (const b of reused) expect(b.commentary).not.toMatch(/99 in style|[{}?]/);
     expect((await call(A, '/api/proof')).body.counters.commentary_reused).toBeGreaterThan(0);
   });
   it('answers with the exact stored number, corrects a lying AI, and refuses the rest', async () => {

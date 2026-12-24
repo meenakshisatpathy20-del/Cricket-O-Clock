@@ -78,8 +78,16 @@ export const chatMessages = pgTable('chat_messages', {
   matchId: text('match_id').notNull().references(() => matches.id),
   userId: uuid('user_id').notNull().references(() => users.id),
   text: text('text').notNull(),
+  hidden: boolean('hidden').notNull().default(false),
   createdAt: when('created_at').notNull().defaultNow(),
 }, (t) => [index('chat_recent_idx').on(t.matchId, t.createdAt)]);
+
+/** One report per fan per message, whatever the code does. */
+export const chatReports = pgTable('chat_reports', {
+  messageId: uuid('message_id').notNull().references(() => chatMessages.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').notNull().references(() => users.id),
+  createdAt: when('created_at').notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.messageId, t.userId] })]);
 
 /** Free virtual seats. The two unique rules mean one fan per seat and one seat per fan, whatever the code does. */
 export const seats = pgTable('seats', {

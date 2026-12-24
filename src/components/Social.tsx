@@ -1,7 +1,7 @@
 'use client';
 // Chat, Ask the match and the leaderboard.
 import { useEffect, useRef, useState } from 'react';
-import { Mic, Send } from 'lucide-react';
+import { Flag, Mic, Send } from 'lucide-react';
 import { buildFacts } from '../server/ai/facts.ts';
 import { matchFacts, REFUSAL } from '../server/ai/match-facts.ts';
 import type { ChatMessage, LeaderRow, StandRow } from '../shared/types.ts';
@@ -19,6 +19,14 @@ export function Chat({ matchId, messages, live, onLogin }: { matchId: string; me
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => { if (wait <= 0) return; const t = setTimeout(() => setWait(wait - 1), 1000); return () => clearTimeout(t); }, [wait]);
   const waiting = useOutbox().filter((i): i is Item & { kind: 'chat' } => i.kind === 'chat' && i.matchId === matchId && i.userId === session?.user.id);
+  const [reported, setReported] = useState<string[]>([]), [thanks, setThanks] = useState('');
+  useEffect(() => { try { setReported(JSON.parse(localStorage.getItem('coc:reported') ?? '[]')); } catch { /* starts empty */ } }, []);
+  async function flag(id: string) {
+    if (!session) return onLogin();
+    // Gone for this fan at once; gone for everyone after three reports.
+    try { await api(`/api/matches/${matchId}/chat/${id}/report`, {}); const all = [...reported, id].slice(-100); setReported(all); try { localStorage.setItem('coc:reported', JSON.stringify(all)); } catch { /* hidden until the page closes */ } setThanks('Thanks. You won’t see that message again. Once three fans report it, nobody will.'); } catch (err) { setThanks((err as ApiError).message); }
+  }
+  useEffect(() => { if (!thanks) return; const t = setTimeout(() => setThanks(''), 7000); return () => clearTimeout(t); }, [thanks]);
   // Open at the newest message, then follow new ones unless the fan has scrolled up to read. Their own waiting messages always show.
   const started = useRef(false), queued = waiting.length;
   useEffect(() => { const l = list.current; if (l && messages && (!started.current || l.scrollHeight - l.scrollTop - l.clientHeight < 160)) { l.scrollTop = l.scrollHeight; started.current = true; } }, [messages]);
@@ -45,7 +53,7 @@ export function Chat({ matchId, messages, live, onLogin }: { matchId: string; me
       <div ref={list} className="max-h-[52dvh] overflow-y-auto pr-1" role="log" aria-label="Messages" tabIndex={0}><ol className="grid gap-3">
         {messages === null && [1, 2, 3].map((i) => <li key={i} className="bone h-11" />)}
         {messages?.length === 0 && <li className="py-8 text-center text-muted"><span className="font-hand text-2xl text-ink">Quiet in the stands…</span><br />Be the first to shout.</li>}
-        {messages?.map((m) => <li key={m.id}><Shirt shirt={m.shirt} size={22} /> <b className={`text-[15px] ${m.userId === session?.user.id ? 'text-four' : ''}`}>{m.userId === session?.user.id ? 'You' : m.name}</b> <time className="text-xs text-muted" dateTime={new Date(m.ts).toISOString()}>{new Date(m.ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</time><p className="break-words">{m.text}</p></li>)}
+        {messages?.filter((m) => !reported.includes(m.id)).map((m) => <li key={m.id} className="relative pr-11">{m.userId !== session?.user.id && <button className="absolute -top-2 right-0 grid size-11 place-items-center text-muted" onClick={() => flag(m.id)} aria-label={`Report the message from ${m.name}: ${m.text}`}><Flag size={16} aria-hidden /></button>}<Shirt shirt={m.shirt} size={22} /> <b className={`text-[15px] ${m.userId === session?.user.id ? 'text-four' : ''}`}>{m.userId === session?.user.id ? 'You' : m.name}</b> <time className="text-xs text-muted" dateTime={new Date(m.ts).toISOString()}>{new Date(m.ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</time><p className="break-words">{m.text}</p></li>)}
         {waiting.map((i) => <li key={i.id} className="text-muted"><b className="text-[15px]">You</b> <span className={`text-xs ${isExpired(i) ? 'font-bold text-danger' : ''}`}>{isExpired(i) ? 'Expired (not sent)' : 'waiting to send'}</span><p className="break-words">{i.text}</p>
           {isExpired(i) && <div className="mt-1 flex gap-2"><button className="chip" onClick={() => sendAgain(i.id)}>Send it now</button><button className="chip" onClick={() => discard(i.id)}>Remove</button></div>}</li>)}
       </ol></div>
@@ -53,6 +61,7 @@ export function Chat({ matchId, messages, live, onLogin }: { matchId: string; me
         <input className="field" aria-label="Your message" placeholder={session ? 'Shout something' : 'Join in to chat'} maxLength={280} value={text} onChange={(e) => setText(e.target.value)} autoComplete="off" enterKeyHint="send" />
         <button className="btn" disabled={sending || wait > 0}><Send size={18} aria-hidden /> {sending ? 'Sending' : session ? 'Send' : 'Join'}</button>
       </form>
+      <p role="status" className="mt-2 text-[15px] font-bold">{thanks}</p>
       <p role="alert" className="mt-2 min-h-6 text-[15px] font-bold text-danger">{wait > 0 ? `Easy, tiger! Five messages every 10 seconds. Try again in ${wait}s.` : error}</p>
     </section>
   );
@@ -67,8 +76,8 @@ export function Ask({ matchId, view, delayed }: { matchId: string; view: View; d
   useEffect(() => setCanListen('SpeechRecognition' in window || 'webkitSpeechRecognition' in window), []);
   async function ask(question: string, aloud = false) {
     if (question.trim().length < 2 || busy) return;
-    if ((view.status !== 'live' || delayed) && view.state) {
-      // No internet, or a TV delay where the live answer would spoil it: the same facts and rules the server uses, worked out on this phone from the balls it has.
+    if (view.status !== 'live' && view.state) {
+      // No internet: the same facts and rules the server uses, worked out on this phone from the balls it has.
       const s = view.state, facts = matchFacts(question, s, buildFacts(s, view.balls.filter((b) => b.cycle === s.cycle), view.results)).map((f) => f.text);
       setQ(''); setError('');
       setLog((l) => [{ q: question, a: { answer: facts.join(' ') || REFUSAL, answered: facts.length > 0, evidence: facts, source: 'phone' as const } }, ...l].slice(0, 6));
@@ -76,7 +85,7 @@ export function Ask({ matchId, view, delayed }: { matchId: string; view: View; d
     }
     setBusy(true); setError(''); setQ('');
     try {
-      const a = await api<Answer>(`/api/matches/${matchId}/ask`, { question });
+      const a = await api<Answer>(`/api/matches/${matchId}/ask`, { question, ...(delayed && view.state ? { seq: view.state.seq } : {}) });
       setLog((l) => [{ q: question, a }, ...l].slice(0, 6));
       track('ask', { answered: a.answered ? 1 : 0 });
       if (aloud) speechSynthesis.speak(new SpeechSynthesisUtterance(a.answer));

@@ -14,7 +14,7 @@ Reply with JSON: "headline" (your headline) and "highlights" (a list of your thr
 
 /** Better wording from the AI, or null if it changed a fact, dropped a highlight or didn't answer. */
 export async function reword(base: ReturnType<typeof templateSummary>): Promise<typeof base | null> {
-  const r = await askJson<{ headline?: string; highlights?: string[] }>(SYSTEM, JSON.stringify({ headline: base.headline, highlights: base.highlights.map((h) => h.text) }), 9000, 700, true);
+  const r = await askJson<{ headline?: string; highlights?: string[] }>(SYSTEM, JSON.stringify({ headline: base.headline, highlights: base.highlights.map((h) => h.text) }), 9000, 700, 'lines');
   const lines = r.highlights ?? [];
   const keeps = (text: unknown, from: string) => typeof text === 'string' && text.length > 8 && text.length < 220 && !findInvention(text, from) && !loses(text, from);
   if (lines.length !== 3 || !keeps(r.headline, base.headline) || !lines.every((l, i) => keeps(l, base.highlights[i].text))) return null;

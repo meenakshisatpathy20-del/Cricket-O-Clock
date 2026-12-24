@@ -211,6 +211,7 @@ export class MatchFeed {
         const i = newBalls.findIndex((b) => b.seq === e.ballSeq);
         if (i >= 0) newBalls[i] = { ...newBalls[i], ...line }; else v.balls = v.balls.map((b) => (b.seq === e.ballSeq ? { ...b, ...line } : b));
       } else if (e.type === 'chat') { if (!v.chat?.some((m) => m.id === e.id)) v.chat = [...(v.chat ?? []), e].slice(-100);
+      } else if (e.type === 'chat_hidden') { v.chat = v.chat?.filter((m) => m.id !== e.id) ?? null;
       } else if (e.type === 'leaderboard') { v.board = e.leaderboard; v.stands = e.stands; v.settled = e.settled;
       } else if (e.type === 'seat') v.seats = [...v.seats.filter((s) => s.seat !== e.seat && s.userId !== e.userId), { seat: e.seat, userId: e.userId, name: e.name }];
       else if (e.type === 'votes') v.votes = e;

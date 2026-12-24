@@ -2,9 +2,9 @@
 import { config } from '../config.ts';
 import { withinDailyLimit } from '../limits.ts';
 
-const PROVIDERS: Record<string, { url: string; model: string }> = {
+const PROVIDERS: Record<string, { url: string; model: string; moderator?: string }> = {
   gemini: { url: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-3.1-flash-lite' },
-  groq: { url: 'https://api.groq.com/openai/v1', model: 'openai/gpt-oss-20b,openai/gpt-oss-120b,qwen/qwen3.8-27b' },
+  groq: { url: 'https://api.groq.com/openai/v1', model: 'openai/gpt-oss-20b,openai/gpt-oss-120b,qwen/qwen3.8-27b', moderator: 'openai/gpt-oss-safeguard-20b' },
   openrouter: { url: 'https://openrouter.ai/api/v1', model: 'google/gemini-3.1-flash-lite' },
   openai: { url: config.ai.baseUrl ?? '', model: '' },
 };
@@ -13,6 +13,8 @@ if (!provider) throw new Error(`Unknown AI_PROVIDER "${config.ai.provider}". Use
 const url = (config.ai.baseUrl ?? provider.url).replace(/\/$/, '');
 /** Used in turn. Groq counts its limits per model, so when one is used up the next takes over. */
 const models = (config.ai.model ?? provider.model).split(',').map((m) => m.trim());
+/** A spare just for checking chat, when the usual model is busy. */
+const moderator = config.ai.model ? null : provider.moderator;
 const restingUntil = new Map<string, number>();
 /** Out of requests for now. Not a fault, so it never pauses the AI. */
 export class LimitError extends Error {}
@@ -22,13 +24,16 @@ export const aiEnabled = Boolean(config.ai.key && url);
 let failures = 0, pausedUntil = 0;
 export const aiStatus = () => (!aiEnabled ? 'off' : Date.now() < pausedUntil ? 'paused' : 'on');
 
+/** Each job has its own part of the day's requests, so a busy match or a busy chat can never use up Ask. "lines" is commentary and summaries. */
+const SHARE = { lines: 0.52, ask: 0.24, chat: 0.24 };
+type Job = keyof typeof SHARE;
+
 /** Asks for a JSON object. Throws on timeout, error, limit or bad JSON; every caller has a fallback. */
-export async function askJson<T>(system: string, user: string, timeoutMs: number, maxTokens = 500, forLines = false): Promise<T> {
+export async function askJson<T>(system: string, user: string, timeoutMs: number, maxTokens = 500, job: Job = 'ask'): Promise<T> {
   if (aiStatus() !== 'on') throw new Error('AI is not available');
-  // Commentary has its own 70% of the day's requests, so a busy match can never use up Ask, chat checks and summaries.
-  if (!await withinDailyLimit(forLines ? 'ai-lines' : 'ai', Math.floor(config.ai.dailyLimit * (forLines ? 0.7 : 0.3)))) throw new LimitError('Daily AI limit reached');
-  // The last model is kept for Ask, chat and summaries: commentary never touches it, so a fan's question doesn't have to queue.
-  const order = models.length === 1 ? models : forLines ? models.slice(0, -1) : [models.at(-1)!, ...models.slice(0, -1)];
+  if (!await withinDailyLimit(`ai-${job}`, Math.floor(config.ai.dailyLimit * SHARE[job]))) throw new LimitError('Daily AI limit reached');
+  // The last model is kept for Ask and chat: commentary never touches it, so a fan's question doesn't have to queue.
+  const order = models.length === 1 ? models : job === 'lines' ? models.slice(0, -1) : [models.at(-1)!, ...(job === 'chat' && moderator ? [moderator] : []), ...models.slice(0, -1)];
   try {
     const signal = AbortSignal.timeout(timeoutMs * config.ai.patience);
     let res: Response | null = null;

@@ -101,6 +101,7 @@ export type ServerEvent =
   | Ball
   | { type: 'commentary_update'; matchId: string; ballSeq: number; commentary: string; source: CommentarySource }
   | ({ type: 'chat' } & ChatMessage)
+  | { type: 'chat_hidden'; matchId: string; id: string }
   | { type: 'leaderboard'; matchId: string; leaderboard: LeaderRow[]; stands: StandRow[]; settled: { cycle: number; innings: number; over: number; runs: number; bucket: Bucket } | null }
   | { type: 'player_votes'; matchId: string; cycle: number; votes: Record<string, number> }
   | { type: 'seat'; matchId: string; seat: string; userId: string; name: string }
