@@ -13,10 +13,16 @@ The match is simulated, runs all day and never ends. Countries are real, players
 1. Open the live link. The match is already on.
 2. Tap a range under **Runs in over…**, then **Play as a guest**. Wait for the over to finish and read your receipt.
 3. Tap **Pull the plug**. The connection is cut for 10 seconds, then you're told exactly what you missed.
-4. In **Ask**, try "Who is the top scorer?" and then "Who won the 1983 World Cup?"
-5. Open **/proof** ("Don't trust us. Test us.") and run the 50-fan test in your own browser.
+4. Tap **My seat**, choose a free seat, and watch the next ball from there.
+5. Tap **Play this ball yourself** and face the delivery the batter just faced. The match is then replayed from your shot.
+6. In **Ask**, try "Who is the top scorer?" and then "Who won the 1983 World Cup?"
+7. Open **/proof** ("Don't trust us. Test us.") and run the 50-fan test in your own browser.
 
 ## What makes it different
+
+**Play this ball.** The batter gets out, so you face the same ball. Your timing decides the shot, then your browser rebuilds the match to that moment and plays it out 1,000 times with your shot and 1,000 times with the real one. You see how much your shot would have changed the match. It works because a match here is only a list of balls, so any moment can be rebuilt exactly. **If only…** does the same for any ball in the commentary.
+
+**Your seat in the stadium.** 336 free virtual seats. You watch the live match from your seat's angle, with the ball flying where the data says it went, beside the real fans who took seats near you. Two fans can never get the same seat, even on two servers.
 
 | Common complaint about cricket apps | What we did |
 |---|---|
@@ -63,6 +69,8 @@ It works without an AI key: every ball gets a built-in line, and Ask answers fro
 | AI wording and the fact check | `src/server/ai/` |
 | The browser's live feed | `src/lib/feed.ts` |
 | The hand-drawn match | `src/lib/sketch.ts` |
+| Replaying a match with one ball changed | `src/engine/ifonly.ts` |
+| Seats, and the view from one | `src/shared/seats.ts`, `src/lib/seatview.ts` |
 
 **The four promises, and the code that keeps them**
 
@@ -85,6 +93,7 @@ The contract from the brief, plus a few extras. Errors look like `{ "error": "..
 | `POST /api/matches/:id/predictions` | `{innings, over, bucket}`. Overs count from 1, as in the ball messages. 409 once started or repeated |
 | `GET /api/matches/:id/leaderboard` | Points, streak, accuracy. Doesn't reset between matches |
 | `POST /api/matches/:id/chat` | 429 after 5 in 10 seconds, 422 for abuse |
+| `GET`, `POST /api/matches/:id/seats` | `{seat: "C2-5"}`. 409 if taken. One seat per fan, held for 24 hours |
 | `POST /api/matches/:id/ask` | `{answer, answered, evidence, source}` |
 | `POST /api/matches/:id/simulate` | Admin only. `{outcome, count}`, for example `{"outcome":"6"}` |
 | `GET /api/matches/:id/verify` | Rebuilds the score from stored balls and compares |
@@ -99,15 +108,20 @@ Choices where the brief was open: "3 for the next one" means the bucket beside t
 | `npm run test:contract` | The whole brief from outside, on two servers: 300 reconnects under load, 100 predictions at once, a server killed mid-match, an AI that is slow and lies |
 | `BASE_URL=... npm run test:load` | Many fans, a fifth cut off and returned, every ball counted |
 | `BASE_URL=... npm run eval` | Ask accuracy, including trick questions |
+| `npm run eval:ai` | A real AI model in all four jobs. Set the `AI_` values first |
 | `node tests/a11y.cjs <address>` | WCAG A and AA checks on every screen, both themes (needs Playwright) |
 
-Measured on one development machine, so without internet delay: 1,000 fans with 200 cut off, 8,000 deliveries, none missed or repeated, slowest 28 ms.
+Measured on one development machine, so without internet delay: 1,000 fans with 200 cut off, 5,000 deliveries, none missed or repeated, slowest 25 ms.
+
+Real AI, tested with a small open model (Qwen 2.5, 3B) running on that same machine: Ask got 14 of 14 test questions right, chat moderation blocked 8 of 8 insults the word rules had missed but also 3 of 12 normal messages, and 9 of 15 commentary lines passed the checks (the rest kept the built-in line). Run `npm run eval:ai` to measure your own model.
 
 ## Known limits
 
 - Real cricket data is not connected. The simulator is the only source.
 - Win chance is fitted to our simulator, so it is an estimate for this match, not for real cricket.
 - The chat word rules were tuned on our own phrases. Real chat will be harder; the AI check helps but isn't perfect.
+- The AI check catches wrong numbers, names, places and events. It can't judge style, so an odd sentence can still get through.
+- Play this ball and If only are for fun. They never change the real score or the leaderboard, and the result is our simulator's estimate, good to about 3 points.
 - Voice questions need a browser with speech recognition. On iPhone, alerts need the app on the Home Screen.
 - After more than an hour away, a fan gets the current match in full, not every ball in between.
 - Balls and chat are deleted after 14 days to keep the database small. Points and results stay.
