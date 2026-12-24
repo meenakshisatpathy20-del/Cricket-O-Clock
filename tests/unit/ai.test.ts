@@ -23,6 +23,15 @@ describe('commentary check', () => {
     ['Rafi Ahmedin finds the rope for four', 'name Rafi Ahmedin'],
     ['OUT! Kabir Sethia departs', 'claims a wicket'],
     ['Four through midwicket from Sethia', 'wrong place midwicket'],
+    ['A hat-trick of fours for Sethia!', 'invents history'],
+    ['Virat Kohli would love that four', 'unknown name Kohli'],
+    ['Four, and that gets Sethia off the mark', 'invents history'],
+    ['Bowled by Walkerby, and Sethia finds four', 'wrong dismissal'],
+    ['Sethia is up and running for 45 with that', 'unclear score'],
+    ['Sethia finds the gap at cover', 'misses the four'],
+    ['Result: FOUR towards cover, Kabir Sethia', 'copies our labels'],
+    ['A short ball, and Sethia hits it for four', 'invents a delivery or shot'],
+    ['Walkerby bowls Sethia, four to cover', 'claims a wicket'],
     ['A yorker, but Sethia digs out four', 'invents a delivery or shot'],
   ])('%s', (text, problem) => expect(checkCommentary(text, ball, facts)).toBe(problem));
   it('accepts every built-in line in 40 matches', () => {
@@ -57,6 +66,17 @@ describe('Ask without AI', () => {
     const best = Math.max(...s.inns.flatMap((i) => i.batters.map((b) => b.runs)));
     expect(fs.find((f) => f.id === 'top_scorer')!.text).toContain(String(best));
   });
-  it.each(['What did Virat Kohli eat for breakfast?', 'Who won the 1983 World Cup?', 'What is the capital of France?', 'What is the weather?', 'How many runs did Rohit Sharma score?', 'Tell me a joke'])('refuses: %s', (q) => expect(ids(q)).toEqual([]));
+  it('answers what was asked, not something nearby', () => {
+    expect(ids('who scored the most?')).toEqual(['top_scorer']);
+    expect(ids('who hit the most sixes')).toEqual(['most_sixes']);
+    expect(ids('who is bowling?')).toEqual(['bowling_now']);
+    expect(ids('who bowled the last over')).toEqual(['last_over']);
+    expect(ids('how did the last batter get out')).toEqual([`inn${s.innings}_last_wicket`]);
+    expect(ids('how many overs are left')).toEqual([s.result ? 'result' : 'chase']);
+    expect(ids(`what did ${s.inns[0].team === 'AUS' ? 'Australia' : 'India'} score`)).toEqual(['inn1_total']);
+    expect(ids('kaun jeet raha hai')).toEqual([s.result ? 'result' : 'winner']);
+    expect(ids('what did Sri Lanka score')).toEqual([]);
+  });
+  it.each(['who won the toss', 'who is the captain', 'What did Virat Kohli eat for breakfast?', 'Who won the 1983 World Cup?', 'What is the capital of France?', 'What is the weather?', 'How many runs did Rohit Sharma score?', 'Tell me a joke'])('refuses: %s', (q) => expect(ids(q)).toEqual([]));
   it('has a current innings', () => expect(currentInnings(s).runs).toBeGreaterThan(0));
 });

@@ -9,16 +9,26 @@ import { aiStatus, askJson } from './provider.ts';
 
 const SYSTEM = `You are a warm, witty cricket commentator writing for fans who love the game.
 For each delivery write ONE line of at most 20 words, based ONLY on its data.
-Never add a number, name, place, shot type, ball type, speed or crowd detail that is not in the data.
-Say clearly when it is a wicket, a six, a four, a wide or a no-ball. Vary your openings. No emojis or hashtags.
-Reply with JSON: {"lines":[{"seq":123,"text":"..."}]}`;
+Never add a number, name or place that is not in the data. Never say what kind of ball or shot it was (no "short ball", "edge", "cut", "drive"), because we don't know.
+Don't copy the words "Result" or "Score now".
+Say clearly what happened, using the exact result given. Write a full, lively sentence with the batter's name. Vary your openings. No emojis or hashtags.
+Reply with JSON: an object with "lines", a list with one object per delivery holding "seq" (its number) and "text" (your sentence).`;
 
-// Without the seq: it is our own bookkeeping, and a made-up "50" must not pass because this was ball 50.
-const factsOf = (b: Ball) => ({
-  over: b.over, ball: b.ballInOver, batter: b.batter, bowler: b.bowler, runsOffBat: b.runs, extras: b.extras, extraType: b.extraType,
-  wicket: b.wicketType, place: b.zone, freeHit: b.freeHit, scoreAfter: `${b.score.runs}/${b.score.wickets}`, overs: b.score.overs,
-});
-const describe = (b: Ball) => JSON.stringify({ seq: b.seq, ...factsOf(b) });
+/** The ball in plain words. Only numbers the line may use are here: over numbers and our own seq are left out, so they can't be misused. */
+export function factsOf(b: Ball): string {
+  const extra = b.extraType === 'wide' ? 'WIDE' : b.extraType === 'noball' ? `NO-BALL${b.runs ? `, and ${b.runs} off the bat` : ''}` : b.extraType === 'legbye' ? `${b.extras} leg bye${b.extras > 1 ? 's' : ''}, not off the bat` : b.extraType ? `${b.extras} bye${b.extras > 1 ? 's' : ''}, not off the bat` : '';
+  const hit = b.runs === 6 ? 'SIX' : b.runs === 4 ? 'FOUR, a boundary' : b.runs ? `${b.runs} run${b.runs > 1 ? 's' : ''}` : 'no run';
+  const result = b.isWicket ? `WICKET, ${b.batter} is out ${b.wicketType}` : extra || hit;
+  return `${b.bowler} to ${b.batter}. Result: ${result}${b.zone ? `, towards ${b.zone}` : ''}.${b.freeHit ? ' It was a free hit.' : ''} Score now ${b.score.runs}/${b.score.wickets}.`;
+}
+/** Asks for a line for each ball and checks every one. Lines with a problem are never used. */
+export async function writeLines(batch: Ball[]): Promise<{ ball: Ball; text: string; problem: string | null }[]> {
+  const reply = await askJson<{ lines?: { seq: number; text: string }[] }>(SYSTEM, batch.map((b) => `seq ${b.seq}: ${factsOf(b)}`).join('\n'), 8000, 90 * batch.length + 400);
+  return batch.map((ball) => {
+    const text = reply.lines?.find((l) => Number(l.seq) === ball.seq)?.text;
+    return typeof text === 'string' ? { ball, text: text.trim(), problem: checkCommentary(text.trim(), ball, factsOf(ball)) } : { ball, text: '', problem: 'missing' };
+  });
+}
 
 const waiting: Ball[] = [];
 let busy = false, lastAt = 0, timer: NodeJS.Timeout | undefined;
@@ -42,12 +52,9 @@ async function work(): Promise<void> {
   lastAt = Date.now();
   const batch = waiting.splice(0, 6);
   try {
-    const reply = await askJson<{ lines?: { seq: number; text: string }[] }>(SYSTEM, batch.map(describe).join('\n'), 8000, 90 * batch.length + 400);
-    for (const ball of batch) {
-      const text = reply.lines?.find((l) => Number(l.seq) === ball.seq)?.text?.trim();
-      const problem = typeof text === 'string' ? checkCommentary(text, ball, JSON.stringify(factsOf(ball))) : 'missing';
+    for (const { ball, text, problem } of await writeLines(batch)) {
       if (problem) { count('commentary_rejected'); continue; }
-      await saveCommentary(ball.matchId, ball.seq, text!, 'ai');
+      await saveCommentary(ball.matchId, ball.seq, text, 'ai');
       await publish('event', { type: 'commentary_update', matchId: ball.matchId, ballSeq: ball.seq, commentary: text, source: 'ai' });
       count('commentary_ai');
     }

@@ -28,8 +28,13 @@ export function findInvention(text: string, facts: string): string | null {
   const number = numbersIn(text).find((n) => !allowed.has(n));
   if (number !== undefined) return `number ${number}`;
   const name = NAMES.find((n) => n.length > 3 && has(text, n) && !has(facts, n));
-  return name ? `name ${name}` : null;
+  if (name) return `name ${name}`;
+  // A capitalised word in mid-sentence that the facts don't contain is probably a real player or place.
+  const stranger = [...text.matchAll(/(?<=[\p{Ll}\d,'’] )\p{Lu}\p{Ll}{2,}/gu)].find((m) => !has(facts, m[0]));
+  return stranger ? `unknown name ${stranger[0]}` : null;
 }
+/** Which words belong to which way of getting out. */
+const DISMISSALS: [RegExp, string][] = [[/\bbowled\b/i, 'bowled'], [/\b(caught|catch)\b/i, 'caught'], [/\bstumped\b/i, 'stumped'], [/\b(lbw|leg before)\b/i, 'lbw'], [/\brun out\b/i, 'run out']];
 
 /** Commentary has stricter rules: it must also describe the right event, in the right place. */
 export function checkCommentary(text: string, b: BallFacts, facts: string): string | null {
@@ -37,15 +42,32 @@ export function checkCommentary(text: string, b: BallFacts, facts: string): stri
   const invented = findInvention(text, facts);
   if (invented) return invented;
   const says = (re: RegExp) => re.test(text);
-  if (!b.isWicket && says(/\b(out!|is out|gone!|wicket|bowled him|caught|stumped|lbw|run out|dismissed|departs)\b/i)) return 'claims a wicket';
+  if (says(/result:|score now|\bseq\b/i)) return 'copies our labels';
+  // "Stumped for five" sounds like the batter's score, but five may be the wickets. "45 for 5" is fine.
+  const alone = text.match(new RegExp(`(?<!\\d )\\bfor (\\d+|${WORDS.filter((w) => w !== 'one').join('|')})\\b`, 'i'));
+  if (alone && numbersIn(alone[1])[0] !== String(b.runs)) return 'unclear score';
+  if (!b.isWicket && says(/\bout!|\b(is out|has to go|wicket falls|takes the wicket|bowled him|caught|stumped|lbw|run out|dismissed|departs)\b/i)) return 'claims a wicket';
   if (b.isWicket && !says(/\b(out|gone|wicket|bowled|caught|catch|stumped|stumps|lbw|run out|dismissed|departs|falls)\b/i)) return 'misses the wicket';
+  if (DISMISSALS.some(([word, type]) => says(word) && b.wicketType !== type)) return 'wrong dismissal';
   if (b.runs !== 6 && says(/\b(six|sixer|maximum)\b/i)) return 'claims a six';
   if (b.runs !== 4 && says(/\bfours?\b/i)) return 'claims a four';
   if (b.runs !== 4 && b.runs !== 6 && says(/\b(boundary|over the rope|to the fence)\b/i)) return 'claims a boundary';
   if (b.extraType !== 'wide' && says(/\bwide (ball|called|from|down)\b/i)) return 'claims a wide';
   if (b.extraType !== 'noball' && says(/\bno[- ]ball\b/i)) return 'claims a no-ball';
+  if (!b.isWicket && b.runs < 4 && says(/\bgone\b/i)) return 'claims a wicket';
+  // Match history is not in one ball's data either.
+  if (says(/\b(hat[- ]?trick|maiden|partnership|captain|debut|record|career|in a row|consecutive|back[- ]to[- ]back|personal best|off the mark|wicket-?keeper|first (runs?|ball)|new batter|last over|final over)\b/i)) return 'invents history';
   // Pace, delivery and shot are not in our data, so the AI may not make them up.
-  if (says(/\b(yorker|bouncer|googly|full toss|slower ball|inswinger|outswinger|leg[- ]?break|off[- ]?break|doosra|reverse sweep|scoop|cover drive|straight drive|pull shot|hook shot|km\/?h|kph|mph)\b/i)) return 'invents a delivery or shot';
+  if (says(/\b(yorker|bouncer|googly|full toss|short ball|good length|slower ball|edge[sd]?|edging|cuts?|cutting|pull(?:s|ed)|hook(?:s|ed)|dr(?:ives?|ove)|sweeps?|swept|flick(?:s|ed)?|glance[sd]?|inswinger|outswinger|leg[- ]?break|off[- ]?break|doosra|reverse sweep|scoop|cover drive|straight drive|pull shot|hook shot|km\/?h|kph|mph)\b/i)) return 'invents a delivery or shot';
+  // It must say what happened, not only avoid saying what didn't.
+  if (!b.isWicket) {
+    if (b.extraType === 'wide' && !says(/\bwides?\b/i)) return 'misses the wide';
+    if (b.extraType === 'noball' && !says(/\bno[- ]ball\b/i)) return 'misses the no-ball';
+    if (b.runs === 6 && !b.extraType && !says(/\b(six|sixer|maximum)\b/i)) return 'misses the six';
+    if (b.runs === 4 && !b.extraType && !says(/\b(four|boundary)\b/i)) return 'misses the four';
+    // "Dastoor bowls Boydon" means out, to a cricket fan.
+    if (says(new RegExp(`\\bbowls (him|${b.batter.split(' ').join('|')})\\b`, 'i'))) return 'claims a wicket';
+  }
   const zone = ZONE_NAMES.find((z) => z !== b.zone && z !== 'point' && z !== 'third' && has(text, z));
   return zone ? `wrong place ${zone}` : null;
 }

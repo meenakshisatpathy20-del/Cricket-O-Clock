@@ -1,6 +1,6 @@
 // One small client. Gemini, Groq and OpenRouter all accept the same OpenAI-style request.
 import { config } from '../config.ts';
-import { waitTime } from '../limits.ts';
+import { withinDailyLimit } from '../limits.ts';
 
 const PROVIDERS: Record<string, { url: string; model: string }> = {
   gemini: { url: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-3.1-flash-lite' },
@@ -21,10 +21,10 @@ export const aiStatus = () => (!aiEnabled ? 'off' : Date.now() < pausedUntil ? '
 /** Asks for a JSON object. Throws on timeout, error, limit or bad JSON; every caller has a fallback. */
 export async function askJson<T>(system: string, user: string, timeoutMs: number, maxTokens = 500): Promise<T> {
   if (aiStatus() !== 'on') throw new Error('AI is not available');
-  if (await waitTime('ai-day', config.ai.dailyLimit, 86_400_000)) throw new Error('Daily AI limit reached');
+  if (!await withinDailyLimit('ai', config.ai.dailyLimit)) throw new Error('Daily AI limit reached');
   try {
     const res = await fetch(`${url}/chat/completions`, {
-      method: 'POST', signal: AbortSignal.timeout(timeoutMs),
+      method: 'POST', signal: AbortSignal.timeout(timeoutMs * config.ai.patience),
       headers: { 'content-type': 'application/json', authorization: `Bearer ${config.ai.key}` },
       body: JSON.stringify({ model, temperature: 0.7, max_tokens: maxTokens, response_format: { type: 'json_object' }, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }),
     });
