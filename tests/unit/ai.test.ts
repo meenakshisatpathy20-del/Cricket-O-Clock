@@ -3,6 +3,8 @@ vi.hoisted(() => { process.env.DATABASE_URL ??= 'postgres://unused/unused'; dele
 import { checkCommentary, findInvention, misusedNumber, rolesMixed } from '../../src/server/ai/check.ts';
 import { matchFacts } from '../../src/server/ai/match-facts.ts';
 import { buildFacts } from '../../src/server/ai/facts.ts';
+import { readFileSync } from 'node:fs';
+import { looksAbusive } from '../../src/server/ai/local-model.ts';
 import { locallyAbusive } from '../../src/server/ai/moderation.ts';
 import { templateLine } from '../../src/server/ai/templates.ts';
 import { applyBall, currentInnings, newMatch } from '../../src/engine/rules.ts';
@@ -68,6 +70,14 @@ describe('a right number used for the wrong thing', () => {
 describe('moderation without AI', () => {
   it.each(ABUSE)('blocks: %s', (t) => expect(locallyAbusive(t)).toBe(true));
   it.each(FINE)('allows: %s', (t) => expect(locallyAbusive(t)).toBe(false));
+});
+
+it('without the AI, our small model catches most new insults and lets cricket talk through', () => {
+  // The model has never seen these. The numbers are what it really scores; a change that makes it worse fails here.
+  const { abuse, fine } = JSON.parse(readFileSync(new URL('../unseen-chat.json', import.meta.url), 'utf8')) as { abuse: string[]; fine: string[] };
+  const blocked = (t: string) => locallyAbusive(t) || looksAbusive(t);
+  expect(abuse.filter(blocked).length).toBeGreaterThanOrEqual(39);
+  expect(fine.filter(blocked).length).toBeLessThanOrEqual(1);
 });
 
 describe('who did what', () => {

@@ -1,5 +1,6 @@
-// Two layers. A local filter that sees through common disguises, then an AI check for meaning.
+// Two layers. A local filter that sees through common disguises, then an AI check for meaning. If the AI can't answer, our own small model steps in.
 import { count } from './counters.ts';
+import { looksAbusive } from './local-model.ts';
 import { askJson } from './provider.ts';
 
 // Never acceptable, whoever they are aimed at. "*" in a message matches any letter.
@@ -96,7 +97,7 @@ export async function aiSaysAbusive(text: string): Promise<boolean> {
 export async function isAbusive(text: string): Promise<boolean> {
   let block = locallyAbusive(text);
   if (!block) {
-    try { block = await aiSaysAbusive(text); } catch { /* the local answer stands */ }
+    try { block = await aiSaysAbusive(text); } catch { block = looksAbusive(text); }
   }
   count(block ? 'chat_blocked' : 'chat_allowed');
   return block;
