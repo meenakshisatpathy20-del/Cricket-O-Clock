@@ -1,4 +1,5 @@
 // Everything that changes a match goes through here, one database transaction at a time.
+import { hideSecrets } from './redact.ts';
 import { and, asc, desc, eq, gt, lt, or, sql } from 'drizzle-orm';
 import { applyBall, bucketOf, currentInnings, isLegal, newMatch, prepare, replay, runRate, scoreOf, toOvers } from '../engine/rules.ts';
 import { nextBall, type Outcome } from '../engine/simulator.ts';
@@ -214,7 +215,8 @@ export async function votePlayer(matchId: string, userId: string, player: string
   });
 }
 
-export async function saveCrash(message: string) {
+export async function saveCrash(raw: string) {
+  const message = hideSecrets(raw);
   await db.insert(t.crashes).values({ message }).onConflictDoUpdate({ target: t.crashes.message, set: { times: sql`${t.crashes.times} + 1`, lastAt: new Date() } });
   // Only the newest 200 are kept, so false reports can't fill the database.
   await db.execute(sql`delete from ${t.crashes} where ${t.crashes.lastAt} < (select last_at from ${t.crashes} order by last_at desc offset 199 limit 1)`);
