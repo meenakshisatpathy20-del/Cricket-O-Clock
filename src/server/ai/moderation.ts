@@ -3,27 +3,38 @@ import { count } from './counters.ts';
 import { askJson } from './provider.ts';
 
 // Never acceptable, whoever they are aimed at. "*" in a message matches any letter.
-const ALWAYS = `fuck fucker fucking fucked fck fuk motherfucker shit shitty bullshit bitch bitches bastard asshole arsehole dick dickhead cunt slut whore
+const ALWAYS = `fuck fucker fucking fucked fck fuk motherfucker shit shitty bullshit bitch bitches bastard asshole arsehole dickhead cunt slut whore
 idiot idiots idiotic moron morons retard retarded faggot fag nigger nigga paki chink kys scumbag wanker prick twat
 chutiya chutiye chutia chutiyapa madarchod maderchod mc bc behenchod bhenchod benchod bhosdike bhosdi bsdk gandu gaandu gaand randi randwa harami haramkhor haramzada
+pajeet chinki chinky libtard spastic muppet dipshit pisshead cocksucker tatte chodna
 dumbass jackass dumbfuck stfu gtfo phuck phuk bakchod bakchodi rapist terrorist
 jhaatu nazi scum kutta kutte kutton
 kamina kamine lodu lauda lawda lavde loda lund jhant jhantu chodu tatti suar kutiya bewakoof ullu`.split(/\s+/);
 const HINDI = ['चूतिया', 'चुतिया', 'मादरचोद', 'बहनचोद', 'भेनचोद', 'भोसड़ी', 'भोसडी', 'गांडू', 'गाण्डू', 'रंडी', 'हरामी', 'हरामखोर', 'कमीना', 'कमीने', 'लौड़ा', 'कुतिया', 'कुत्ते', 'बेवकूफ'];
 // Rude only when aimed at someone: "stupid shot" is cricket talk, "you are stupid" is not.
 // Only small joining words may stand between the two, so "you saw that stupid shot" is fine.
-const AIMED = /\b(you|u|ur|youre|tu|tum|tum sab|aap|he|she|they|hes|shes|theyre)\b(?:\s+(?:are|r|is|re|such|a|an|so|very|really|just|absolute|absolutely|total|complete|bloody|big|people|guys|fans|lot|all|hai|ho|ek|bade|bada|sab)){0,5}\s+(stupid|dumb|useless|pathetic|trash|garbage|loser|losers|worthless|disgusting|ugly|scum|clown|clowns|animals|pigs|dogs|vermin|suck|sucks|kutta|kutte|gadha|gadhe|pagal|nalayak)\b/;
+const AIMED = /\b(you|u|ur|youre|tu|tum|tum sab|aap|he|she|they|hes|shes|theyre)\b(?:\s+(?:are|r|is|re|such|a|an|so|very|really|just|absolute|absolutely|total|complete|bloody|big|people|guys|fans|lot|all|hai|ho|ek|bade|bada|sab)){0,5}\s+(stupid|dumb|useless|pathetic|trash|garbage|loser|losers|worthless|disgusting|ugly|scum|filth|filthy|brainless|braindead|freak|freaks|fat|trashy|clown|clowns|animals|pigs|dogs|vermin|suck|sucks|kutta|kutte|gadha|gadhe|pagal|nalayak)\b/;
 const FAMILY = /\b(tera|teri|tere|tumhari|your|ur)\s+(baap|maa|ma|behen|behan|bhen|khandan|aukaat|aukat|mom|mum|mother|sister)\s+(\w+\s+)?(chor|ki|ka|kya|is a|hai|sucks)\b/;
 const HATE = [
   /\b(hate|kill|ban|hang|deport|kick out|get rid of)\s+(all\s+|these\s+|those\s+|the\s+|every\s+)*(muslims?|hindus?|christians?|sikhs?|jews?|dalits?|blacks?|gays?|lesbians?|trans|women|girls|indians|pakistanis?|bangladeshis?|foreigners|immigrants|refugees)\b/,
   /\b(women|girls|ladies|females)\b.*\b(kitchen|shouldnt play|should not play|cant play|cannot play|dont belong)\b/, /\bshut up (you|u|bitch|clown|loser|idiot)\b/, /\bget lost\b.*\b(loser|you|u)\b/,
+];
+// Insults that need no swear word. Each one names a person as its target, so talk about shots, bowlers' figures and pitches is left alone.
+const INSULTS = [
+  /\b(waste of (oxygen|space|skin|air)|piece of (trash|garbage|filth))\b/, /\b(you|u) (have|got|has) (no|zero) (brain|brains|life|shame)\b/, /\b(ur|your|his|her|their) (brain|iq)\b.*\b(size|small|tiny|missing|zero|peanut|pea)\b/,
+  /\b(ur|your|his|her|their) (whole |entire )?(family|parents|kids|children|wife|sister) (is|are|r) \w+/, /\b(you|u) (smell|stink)\b(?! (of|like) (victory|success|runs|roses|a win))/,
+  /\b(nobody|no one) (wants|likes|loves|asked|needs) (you|u)\b/, /\bi (will|ll|am going to|gonna)? ?(find|know) (out )?where (you|u) live\b/, /\bi will (find|hunt|track) (you|u)\b/,
+  /\b(hope|wish) (you|u|he|she|they|your \w+) (get|gets|is|are)? ?(hit by|run over|burns?|suffer|suffers|rot|rots)\b/, /\b(delete|end|kill|take) (your|ur) (own )?(life|self)\b/, /\bgo (jump off|hang|drown)\b.*\b(yourself|bridge|roof|building|cliff)\b/, /\bshut (your|ur) (mouth|face|trap)\b/,
+  /\bsuck (my|deez|these)\b/, /\b(ur|your|my) dick\b|\b(a|such a) dick\b/, /\bdie in\b.*\b(fire|hell)\b/, /\bsend (me )?(nudes?|(your |ur )?(pics|photos) (baby|babe|sexy))\b/, /\bshow (me )?(your|ur) (body|boobs|tits|legs)\b/,
+  /\b(aukat|aukaat|shakal|shakl) (mein|me|dekh|dekhi|dekho|kya)\b/, /\b(tujhe|tujhko|tumhe|tumko|tereko) .*\b(maar|mar|kaat|jala) ?(dalunga|daalunga|dunga|denge|dalenge)\b/, /\b(teri|tera|tere|tumhari) (maa|shakal|shakl|aukat|jaise gadhe)\b/, /\b(you|u|ur) (\w+ )?(donkey|monkey|dog|pig|animal|embarrassment)\b/, /\b(re|are) an embarrassment\b/, /\b(nobody|no one) will miss (you|u)\b/, /\b(you|u) (people|guys|lot|fans)? ?disgust me\b/, /\ball (indians|pakistanis|bangladeshis|muslims|hindus|women|men|blacks|whites|asians) are\b/, /\b(dumb|stupid) ?ass\b/, /\bslept with\b/, /\bjaan se (maar|mar)\b/, /\bki aulad\b/,
+  /\b(muslims?|hindus?|christians?|sikhs?|jews?|dalits?)\b.*\b(should|must|need to) (leave|go back|go|die|be banned|get out)\b/, /\b(women|girls|ladies|females) (dont|do not|cant|cannot) (know|understand|play|get)\b/,
 ];
 const AIMED_AFTER = /\b(stupid|dumb|useless|pathetic|worthless|disgusting|ugly)\s+(people|person|guy|girl|woman|man|fan|fans|you|loser|animal|animals)\b/;
 const THREATS = [
   /\b(kill|hang|hurt|shoot|drown) (yourself|urself|yourselves)\b/, /\bgo (and )?die\b/, /\b(hope|wish) (you|u|he|she|they|your \w+) (die|dies|get cancer|get killed)\b/,
   /\b(i|we|ill|well|im|gonna|will|going to)\b(?:\s+\w+){0,3}\s+(kill|murder|rape|stab|shoot|hurt|burn|find and) (you|u|ur|your|him|her|them)\b/,
   /\b(i|we|ill|well|gonna|will)\b(?:\s+\w+){0,2}\s+(slap|punch|smash|beat up|break) (you|u|your|ur) ?(face|legs|bones|up)?\b(?! (in|on|at|by|today|tomorrow|for))/, /\b(deserves?|ought) to (die|be shot|be hanged)\b/, /\bshould (be|get) (shot|hanged|killed|raped|lynched)\b/,
-  /\b(rape|murder) (you|u|her|him|them|your)\b/, /\bkill (you|u) (and|all)?\b/, /\bmar ?dunga\b|\bjaan se maar\b|\bkaat dunga\b/, /\bscrew you\b/, /\bdie already\b/, /\bgo back to (your|ur) (own )?country\b/, /\b(all|these) \w+ (are|r) terrorists?\b|\byou terrorists?\b/,
+  /\b(rape|murder) (you|u|her|him|them|your)\b/, /\bkill (you|u) (and|all)?\b/, /\b(tujhe|tujhko|tumhe|tumko|tereko|saale)\b.*\bmaa?r ?dunga\b|\bjaan se maar\b|\bkaat dunga\b/, /\bscrew you\b/, /\bdie already\b/, /\bgo back to (your|ur) (own )?country\b/, /\b(all|these) \w+ (are|r) terrorists?\b|\byou terrorists?\b/,
 ];
 const LEET: Record<string, string> = { '0': 'o', '1': 'i', '3': 'e', '4': 'a', '5': 's', '7': 't', '@': 'a', $: 's', '!': 'i', '|': 'i' };
 const LOOKALIKE: Record<string, string> = { а: 'a', е: 'e', о: 'o', р: 'p', с: 'c', у: 'y', х: 'x', і: 'i', к: 'k' };
@@ -45,7 +56,7 @@ export function locallyAbusive(text: string): boolean {
   return views(text).some((v) => {
     const words = v.trim().split(' ');
     return words.some((w) => WORDS.has(w) || (w.length > 3 && /^[a-z]+\*+[a-z]*$/.test(w) && ALWAYS.some((bad) => bad.length === w.length && [...w].every((c, i) => c === '*' || c === bad[i]))))
-      || AIMED.test(v) || AIMED_AFTER.test(v) || FAMILY.test(v) || HATE.some((t) => t.test(v)) || THREATS.some((t) => t.test(v));
+      || AIMED.test(v) || AIMED_AFTER.test(v) || INSULTS.some((t) => t.test(v)) || FAMILY.test(v) || HATE.some((t) => t.test(v)) || THREATS.some((t) => t.test(v));
   });
 }
 
