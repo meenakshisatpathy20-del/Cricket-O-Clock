@@ -7,7 +7,7 @@ import { db, randomSecret, schema as t, settingOr } from './db/index.ts';
 
 export interface User { id: string; email: string; name: string; role: 'fan' | 'admin'; shirt: string | null }
 type Row = typeof t.users.$inferSelect;
-const safe = (u: Row): User => ({ id: u.id, email: u.email, name: u.name, role: u.role, shirt: u.shirt });
+const safe = (u: Row): User => ({ id: u.id, email: u.email, name: u.name, role: u.role === 'admin' ? 'admin' : 'fan', shirt: u.shirt });
 
 let secret: Uint8Array;
 let decoyHash: string;

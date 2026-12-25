@@ -2,6 +2,7 @@
 import Fastify from 'fastify';
 import { addApi } from './api.ts';
 import { startAuth } from './auth.ts';
+import { startBots } from './bots.ts';
 import { startBus, stopBus } from './bus.ts';
 import { config } from './config.ts';
 import { pool, setUpDatabase } from './db/index.ts';
@@ -23,6 +24,7 @@ await setUpDatabase();
 await ensureMatches();
 await Promise.all([startAuth(), startPush(), startBus()]);
 await startHub();
+await startBots();
 await startCommentary();
 setWatched(() => viewers('demo') + viewers('practice') > 0);
 

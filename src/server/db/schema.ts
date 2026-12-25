@@ -8,7 +8,7 @@ export const users = pgTable('users', {
   email: text('email').notNull().unique(),
   name: text('name').notNull(),
   passwordHash: text('password_hash').notNull(),
-  role: text('role', { enum: ['fan', 'admin'] }).notNull().default('fan'),
+  role: text('role', { enum: ['fan', 'admin', 'bot'] }).notNull().default('fan'),
   /** Colours and number, like "IND-18". */
   shirt: text('shirt'),
   createdAt: when('created_at').notNull().defaultNow(),
@@ -48,7 +48,7 @@ export const balls = pgTable('balls', {
   scoreWickets: integer('score_wickets').notNull(),
   scoreLegal: integer('score_legal').notNull(),
   commentary: text('commentary'),
-  commentarySource: text('commentary_source', { enum: ['ai', 'reused', 'template'] }),
+  commentarySource: text('commentary_source', { enum: ['ai', 'reused', 'blocked', 'template'] }),
   createdAt: when('created_at').notNull(),
 }, (t) => [primaryKey({ columns: [t.matchId, t.seq] }), index('balls_cycle_idx').on(t.matchId, t.cycle)]);
 

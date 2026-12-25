@@ -119,19 +119,20 @@ export async function leaderboard(matchId: string, limit = 50): Promise<LeaderRo
     select p.user_id, u.name, u.shirt, sum(p.points)::int as points, count(*)::int as played,
       count(*) filter (where p.points = 10)::int as exact,
       count(*) filter (where p.nth < coalesce(m.nth, 1e9))::int as streak
-    from p join users u on u.id = p.user_id left join last_miss m on m.user_id = p.user_id
+    from p join users u on u.id = p.user_id and u.role <> 'bot' left join last_miss m on m.user_id = p.user_id
     group by p.user_id, u.name, u.shirt order by points desc, exact desc, played asc, u.name limit ${limit}`);
   return rows.map((r, i) => ({ rank: i + 1, userId: r.user_id, name: r.name, points: r.points, streak: r.streak, accuracy: Math.round((r.exact / r.played) * 100), played: r.played, shirt: r.shirt }));
 }
 
 /** Points won in this match by the fans sitting in each stand, best first. Empty stands are left out. */
 export async function standBoard(matchId: string, cycle: number): Promise<StandRow[]> {
-  const { rows } = await db.execute<{ stand: string; points: number; fans: number }>(sql`
-    select left(s.seat, 1) as stand, coalesce(sum(p.points), 0)::int as points, count(distinct s.user_id)::int as fans
-    from seats s left join predictions p on p.user_id = s.user_id and p.match_id = s.match_id and p.cycle = ${cycle} and p.status = 'settled'
+  const { rows } = await db.execute<{ stand: string; points: number; fans: number; bots: number }>(sql`
+    select left(s.seat, 1) as stand, coalesce(sum(p.points), 0)::int as points, count(distinct s.user_id)::int as fans,
+      count(distinct s.user_id) filter (where u.role = 'bot')::int as bots
+    from seats s join users u on u.id = s.user_id left join predictions p on p.user_id = s.user_id and p.match_id = s.match_id and p.cycle = ${cycle} and p.status = 'settled'
     where s.match_id = ${matchId} and s.taken_at > ${new Date(Date.now() - SEAT_HELD_MS).toISOString()}::timestamptz
     group by 1 order by points desc, fans desc, stand`);
-  return rows.map(({ stand, points, fans }) => ({ stand, points, fans }));
+  return rows.map(({ stand, points, fans, bots }) => ({ stand, points, fans, bots }));
 }
 
 /** A message this fan already sent with this id, so a retry after a lost connection is not posted twice. */
@@ -222,20 +223,20 @@ export async function saveCrash(message: string) {
 export const recentCrashes = () => db.select().from(t.crashes).orderBy(desc(t.crashes.lastAt)).limit(20);
 
 const SEAT_HELD_MS = 24 * 3_600_000;
-/** Takes a seat and gives up the fan's old one. Returns false, changing nothing, if someone else has it. */
-export async function takeSeat(matchId: string, userId: string, seat: string): Promise<boolean> {
+/** Takes a seat and gives up the fan's old one. Returns false, changing nothing, if someone else has it. A bot always gives way to a fan. */
+export async function takeSeat(matchId: string, userId: string, seat: string, isBot = false): Promise<boolean> {
   return db.transaction(async (tx) => {
     // One booking at a time per ground. Without this, two fans swapping seats could each wait for the other forever.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`seats:${matchId}`}))`);
-    const [holder] = await tx.select().from(t.seats).where(and(eq(t.seats.matchId, matchId), eq(t.seats.seat, seat)));
-    if (holder && holder.userId !== userId && Date.now() - holder.takenAt.getTime() < SEAT_HELD_MS) return false;
+    const [holder] = await tx.select({ userId: t.seats.userId, takenAt: t.seats.takenAt, role: t.users.role }).from(t.seats).innerJoin(t.users, eq(t.users.id, t.seats.userId)).where(and(eq(t.seats.matchId, matchId), eq(t.seats.seat, seat)));
+    if (holder && holder.userId !== userId && (isBot || holder.role !== 'bot') && Date.now() - holder.takenAt.getTime() < SEAT_HELD_MS) return false;
     await tx.delete(t.seats).where(and(eq(t.seats.matchId, matchId), or(eq(t.seats.seat, seat), eq(t.seats.userId, userId))));
     await tx.insert(t.seats).values({ matchId, seat, userId });
     return true;
   });
 }
 export const seatsTaken = (matchId: string) =>
-  db.select({ seat: t.seats.seat, userId: t.seats.userId, name: t.users.name }).from(t.seats).innerJoin(t.users, eq(t.users.id, t.seats.userId))
+  db.select({ bot: sql<boolean>`${t.users.role} = 'bot'`, seat: t.seats.seat, userId: t.seats.userId, name: t.users.name }).from(t.seats).innerJoin(t.users, eq(t.users.id, t.seats.userId))
     .where(and(eq(t.seats.matchId, matchId), gt(t.seats.takenAt, new Date(Date.now() - SEAT_HELD_MS))));
 
 export const saveCommentary = (matchId: string, seq: number, commentary: string, source: CommentarySource) =>
@@ -268,3 +269,14 @@ export async function tidyUp() {
   await db.delete(t.chatMessages).where(lt(t.chatMessages.createdAt, old));
   await db.delete(t.crashes).where(lt(t.crashes.lastAt, old));
 }
+
+// ---------- background fans (bots.ts) ----------
+export const addBots = (rows: (typeof t.users.$inferInsert)[]) => db.insert(t.users).values(rows).onConflictDoNothing();
+export const botFans = (limit: number) => db.select({ id: t.users.id, name: t.users.name, shirt: t.users.shirt }).from(t.users).where(eq(t.users.role, 'bot')).orderBy(asc(t.users.email)).limit(limit);
+export async function lastChatAt(matchId: string): Promise<number> {
+  const [m] = await db.select({ at: t.chatMessages.createdAt }).from(t.chatMessages).where(eq(t.chatMessages.matchId, matchId)).orderBy(desc(t.chatMessages.createdAt)).limit(1);
+  return m?.at.getTime() ?? 0;
+}
+/** Bots predict in every match for weeks. Their old picks are no use to anyone, so only the last two matches are kept. */
+export const clearOldBotPicks = (matchId: string, cycle: number) =>
+  db.delete(t.predictions).where(and(eq(t.predictions.matchId, matchId), lt(t.predictions.cycle, cycle - 1), sql`${t.predictions.userId} in (select id from users where role = 'bot')`));

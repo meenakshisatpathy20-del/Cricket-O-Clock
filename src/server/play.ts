@@ -1,6 +1,7 @@
 // Bowls the balls and starts everything that follows from one: scoring, votes, alerts, AI.
 import type { Outcome } from '../engine/simulator.ts';
 import type { Ball } from '../shared/types.ts';
+import { botsReact } from './bots.ts';
 import { publish } from './bus.ts';
 import { config } from './config.ts';
 import { queueCommentary } from './ai/commentary.ts';
@@ -29,6 +30,7 @@ async function after(matchId: string, { ball, state, settled, inningsEnded, over
   }
   if (settled) await publish('event', { type: 'leaderboard', matchId, leaderboard: await leaderboard(matchId), stands: await standBoard(matchId, settled.cycle), settled });
   if (ball.isWicket) void sendWicketAlerts(ball).catch(report('Wicket alert'));
+  void botsReact(ball, state, overStarted).catch(report('Bots'));
   if (inningsEnded) void writeSummary(matchId, state, inningsEnded).catch(report('Innings summary'));
 }
 
