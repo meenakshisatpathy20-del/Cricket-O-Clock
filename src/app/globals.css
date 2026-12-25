@@ -71,7 +71,7 @@
   .clock .slot { fill: var(--bg); stroke: var(--control); stroke-width: 1.5; }
   .clock .slot.on { fill: var(--raised); stroke: var(--text); }
   .clock .slot.four { fill: var(--four); } .clock .slot.six { fill: var(--six); } .clock .slot.wicket { fill: var(--wicket); }
-  .clock text { font-size: 9.5px; font-weight: 800; text-anchor: middle; fill: var(--text); }
+  .clock text { font-size: 12px; font-weight: 800; text-anchor: middle; fill: var(--text); }
   .clock text.four, .clock text.six, .clock text.wicket { fill: var(--on-accent); }
   .clock .face { transform-origin: 40px 40px; animation: beat var(--beat, 0.8s) infinite; }
   .clock .hand { transform-origin: 40px 40px; transition: transform 0.35s cubic-bezier(0.3, 1.6, 0.5, 1); }
@@ -107,7 +107,7 @@
   .sheet tr:last-child > * { border-bottom: 0; }
 
   .tabs { position: fixed; inset: auto 0 0; z-index: 10; background: var(--surface); border-top: 1px solid var(--border); padding-bottom: env(safe-area-inset-bottom); }
-  .tabs button { flex: 1; min-height: 60px; font-size: 13px; font-weight: 700; color: var(--muted); display: grid; place-items: center; align-content: center; gap: 2px; }
+  .tabs a { flex: 1; min-height: 60px; font-size: 13px; font-weight: 700; color: var(--muted); display: grid; place-items: center; align-content: center; gap: 2px; }
   .tabs [aria-current] { color: var(--text); box-shadow: inset 0 3px var(--text); }
 
   dialog { margin: auto; width: min(420px, calc(100vw - 28px)); background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 18px; padding: 20px; }
@@ -117,7 +117,7 @@
 @media (min-width: 900px) {
   .clock { width: 112px; height: 112px; }
   .split { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 0 20px; align-items: start; }
-  .split > .stage { position: sticky; top: 176px; }
+  .split > .stage { position: sticky; top: 146px; }
   .stage canvas { border-radius: 14px; margin-top: 12px; }
 }
 @keyframes beat { 0%, 45%, 100% { transform: scale(1); } 12% { transform: scale(1.12); } 24% { transform: scale(1); } 33% { transform: scale(1.06); } }

@@ -3,6 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import { type ChildProcess, spawn } from 'node:child_process';
 import { createServer } from 'node:http';
+import net from 'node:net';
 import { SignJWT } from 'jose';
 import { Redis } from 'ioredis';
 import pg from 'pg';
@@ -42,7 +43,7 @@ const fakeAi = createServer(async (req, res) => {
 
 function start(port: number) {
   const child = spawn('node', ['--import', 'tsx', 'src/server/index.ts'], {
-    env: { ...process.env, NODE_ENV: 'production', WEB: 'off', PORT: String(port), DATABASE_URL: DB, REDIS_URL: REDIS, JWT_SECRET: 'test-secret-that-is-long-enough-for-hs256', TEST_LOGINS: 'on', ADMIN_EMAIL: 'boss@example.com', ADMIN_PASSWORD: 'boss-password', AI_PROVIDER: 'openai', AI_BASE_URL: 'http://localhost:3910', AI_API_KEY: 'fake', AI_MODEL: 'used-up,fake,used-up', AI_DAILY_LIMIT: '1000000', SIM_BALLS_PER_MINUTE: '1000000', BALL_INTERVAL_MS: '1000' },
+    env: { ...process.env, NODE_ENV: 'production', IP_HEADER: 'x-test-ip', WEB: 'off', PORT: String(port), DATABASE_URL: DB, REDIS_URL: REDIS, JWT_SECRET: 'test-secret-that-is-long-enough-for-hs256', TEST_LOGINS: 'on', ADMIN_EMAIL: 'boss@example.com', ADMIN_PASSWORD: 'boss-password', AI_PROVIDER: 'openai', AI_BASE_URL: 'http://localhost:3910', AI_API_KEY: 'fake', AI_MODEL: 'used-up,fake,used-up', AI_DAILY_LIMIT: '1000000', SIM_BALLS_PER_MINUTE: '1000000', BALL_INTERVAL_MS: '1000' },
   });
   child.stderr.on('data', (d) => logs.push(String(d)));
   servers.push(child);
@@ -93,6 +94,9 @@ describe('M1 accounts and roles', () => {
     expect([fan.user.role, boss.user.role]).toEqual(['fan', 'admin']);
     const bowl = (count: number) => call(A, '/api/matches/practice/simulate', { token: boss.token, body: { outcome: '1', count } });
     expect([(await bowl(50)).status, (await bowl(50)).status]).toEqual([200, 429]);
+    // Playing to the end of an innings is one request but up to 60 balls, and is charged as such.
+    const end = () => call(A, '/api/matches/practice/simulate', { token: boss.token, body: { outcome: 'end-innings' } });
+    expect([(await end()).status, (await end()).status]).toEqual([200, 429]);
     expect((await call(A, '/api/crashes', { token: boss.token })).status).toBe(403);
     const said = (await call(A, '/api/matches/practice/chat', { token: (await newFan(A)).token, body: { text: 'Lovely morning for it' } })).body.message.id;
     expect((await call(A, `/api/matches/practice/chat/${said}/report`, { token: boss.token, body: {} })).body).not.toEqual({ hidden: true });
@@ -487,6 +491,29 @@ describe('Player of the match, badges and shirts', () => {
     expect(got.filter((s) => s === 202).length).toBeLessThanOrEqual(30);
   });
 });
+describe('Rude visitors', () => {
+  /** Opens a WebSocket by hand and hangs up at once, the way a phone does when it loses signal. */
+  const hangUp = (path: string) => new Promise<void>((done) => {
+    const s = net.connect(3911, 'localhost', () => { s.write(`GET ${path} HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n`); setTimeout(() => s.resetAndDestroy(), 1); });
+    s.on('error', () => {}); s.on('close', () => done());
+  });
+  it('keeps running when connections break at the worst moment or the address makes no sense', async () => {
+    for (const path of ['/ws?matchId=nope', '/ws?matchId=demo&since=99999999', '/ws?matchId=demo', '//[']) for (let i = 0; i < 30; i++) await hangUp(path);
+    await sleep(500);
+    expect(servers[0].exitCode).toBeNull();
+    expect((await call(A, '/api/health')).status).toBe(200);
+  });
+  it('answers 400, not 500, to numbers no database column can hold', async () => {
+    for (const path of ['balls?since=99999999999', 'balls/99999999999', 'votes?innings=1&over=99999999999']) expect((await call(A, `/api/matches/demo/${path}`)).status).toBe(400);
+  });
+  it('locks out the address that guesses passwords, not the owner of the account', async () => {
+    const f = await newFan(A), from = (address: string, password: string) => fetch(`${A}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-test-ip': address }, body: JSON.stringify({ email: f.email, password }) }).then((r) => r.status);
+    for (let i = 0; i < 10; i++) expect(await from('203.0.113.9', `guess-${i}`)).toBe(401);
+    expect(await from('203.0.113.9', 'secret-pass')).toBe(429);
+    expect(await from('198.51.100.4', 'secret-pass')).toBe(200);
+  });
+});
+
 describe('Virtual seats', () => {
   it('gives a seat to exactly one of 20 fans, on two servers, and tells everyone', async () => {
     const watcher = await Client.open(B, 'demo'), fans = await Promise.all(Array.from({ length: 20 }, (_, i) => newFan(A, `Seat ${i}`)));

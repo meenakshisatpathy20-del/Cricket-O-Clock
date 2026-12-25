@@ -135,7 +135,10 @@ export class MatchFeed {
     if (!this.running || this.unplugged) return;
     const turn = ++this.turn;
     try {
-      const { balls } = await api<{ balls: Ball[] }>(`/api/matches/${this.matchId}/balls?since=${this.received}`);
+      const { balls } = await api<{ balls: Ball[] }>(`/api/matches/${this.matchId}/balls?since=${this.received}`, undefined, (h) => {
+        // No welcome message here, so the server's clock comes from the reply. Without it a wrong phone clock would break the TV delay.
+        const now = Date.parse(h.get('date') ?? ''); if (!this.wasLive && now) this.clockOffset = Date.now() - now;
+      });
       if (!this.running || this.unplugged || turn !== this.turn) return;
       const back = this.view.status !== 'live';
       if (back && this.wasLive && balls.length) this.set({ missed: { balls: 0, runs: 0, wickets: 0 }, status: 'syncing' });
@@ -144,7 +147,8 @@ export class MatchFeed {
       this.set({ slow: true });
       if (back) this.nowLive();
     } catch { if (turn === this.turn) this.lost(); return; }
-    // Now and then try for a real connection again. That also brings chat and the ranks up to date.
+    // Chat and ranks come every 10 seconds. Now and then, try for a real connection again.
+    if (this.fetches % 5 === 4) void this.loadSide();
     this.retry = setTimeout(() => void (++this.fetches % TRY_SOCKET_AGAIN ? this.fetchBalls() : this.connect()), FETCH_EVERY_MS);
   }
   private async loadSide() {

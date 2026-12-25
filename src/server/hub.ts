@@ -22,8 +22,9 @@ let closing = false;
 
 export async function startHub() {
   for (const { id } of MATCHES) {
-    const match = (await getMatch(id))!;
+    // Balls first: if another server bowls in between, the score is ahead of our balls and catchUp() fetches the missing one.
     const recent = await ballsAfter(id, 0);
+    const match = (await getMatch(id))!;
     rooms.set(id, { streamId: match.streamId, state: match.state, last: recent.at(-1)?.seq ?? match.lastSeq, recent, fans: new Set(), pulling: null });
   }
   subscribe('event', (e: ServerEvent & { state?: MatchState }) => void receive(e));
@@ -94,10 +95,8 @@ export async function handleUpgrade(req: IncomingMessage, socket: Duplex, head: 
   if (!r || closing) { socket.end(`HTTP/1.1 ${r ? '503 Service Unavailable' : '404 Not Found'}\r\nConnection: close\r\n\r\n`); return; }
   // A fan coming from the other server may have seen a ball this server hasn't heard about yet. Every ball is saved
   // before it is sent, so the database knows. Twice, because a check already running may have started too early.
-  if (Number(since) > r.last) {
-    socket.on('error', () => socket.destroy());
-    for (let i = 0; i < 2 && Number(since) > r.last; i++) await catchUp(id).catch(() => {});
-  }
+  for (let i = 0; i < 2 && Number(since) > r.last; i++) await catchUp(id).catch(() => {});
+  if (socket.destroyed) return;
   wss.handleUpgrade(req, socket, head, (ws) => join(r, ws, since));
 }
 

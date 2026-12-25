@@ -55,4 +55,14 @@ export async function withinDailyLimit(name: string, limit: number, paced = fals
   }
   return mine <= limit;
 }
-setInterval(() => { const old = Date.now() - 120_000; for (const [k, v] of memory) if (v[v.length - 1] < old) memory.delete(k); }, 60_000).unref();
+// Old entries are swept away, so made-up names can't slowly fill the memory.
+setInterval(() => { for (const [list, age] of [[memory, 120_000], [wrong, 300_000]] as const) for (const [k, v] of list) if (v[v.length - 1] < Date.now() - age) list.delete(k); }, 60_000).unref();
+// Only wrong passwords count, so 50 fans on one office network can all log in.
+const wrong = new Map<string, number[]>();
+export function failedLogins(who: string, add = false): number {
+  const now = Date.now(), windowMs = 5 * 60_000;
+  const list = (wrong.get(who) ?? []).filter((x) => x > now - windowMs);
+  if (add) list.push(now);
+  if (list.length) wrong.set(who, list); else wrong.delete(who);
+  return list.length >= 10 ? list[0] + windowMs - now : 0;
+}

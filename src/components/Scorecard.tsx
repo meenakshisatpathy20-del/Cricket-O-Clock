@@ -48,7 +48,7 @@ function Legend({ state }: { state: MatchState }) {
   return <p className="mb-1 flex gap-4 text-sm">{state.inns.map((x, i) => <span key={i} className="flex items-center gap-1.5"><span className="size-3 rounded-sm" style={{ background: colour(i) }} />{TEAMS[x.team].name}</span>)}</p>;
 }
 function Axis({ max, step, overs, x }: { max: number; step: number; overs: number; x: (o: number) => number }) {
-  return <g fill="var(--muted)" fontSize="11">{Array.from({ length: Math.floor(max / step) + 1 }, (_, i) => i * step).map((v) => { const y = H - B - (v / max) * (H - B - 10); return <g key={v}><line x1={L} x2={W} y1={y} y2={y} stroke="var(--border)" /><text x={L - 5} y={y + 4} textAnchor="end">{v}</text></g>; })}
+  return <g fill="var(--muted)" fontSize="13">{Array.from({ length: Math.floor(max / step) + 1 }, (_, i) => i * step).map((v) => { const y = H - B - (v / max) * (H - B - 10); return <g key={v}><line x1={L} x2={W} y1={y} y2={y} stroke="var(--border)" /><text x={L - 5} y={y + 4} textAnchor="end">{v}</text></g>; })}
     {Array.from({ length: overs }, (_, i) => <text key={i} x={x(i + 1)} y={H - 6} textAnchor="middle">{i + 1}</text>)}</g>;
 }
 

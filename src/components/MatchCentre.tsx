@@ -19,7 +19,7 @@ import { AdminBar, AuthDialog } from './Dialogs.tsx';
 import { Extras, TopBar } from './Extras.tsx';
 import { Feed } from './Feed.tsx';
 import { Predict } from './Predict.tsx';
-import { Pulse, Scoreboard } from './Scoreboard.tsx';
+import { LastBalls, Pulse, Scoreboard } from './Scoreboard.tsx';
 import { Scorecard } from './Scorecard.tsx';
 import { Connection } from './Connection.tsx';
 import { IfOnly } from './IfOnly.tsx';
@@ -38,13 +38,15 @@ type Scene = (typeof SCENES)[number][0];
 type Tab = (typeof TABS)[number][0];
 const STATUS: Record<View['status'], string> = { loading: 'Connecting', live: 'Live', syncing: 'Catching up', reconnecting: 'No signal', offline: 'Offline', error: 'Not found' };
 
+const tabIn = (hash: string): Tab => TABS.find(([t]) => `#${t.toLowerCase()}` === hash)?.[0] ?? 'Live';
+
 export function MatchCentre({ matchId, early }: { matchId: string; early: MatchState | null }) {
   const feed = useMemo(() => new MatchFeed(matchId), [matchId]);
   const view = useSyncExternalStore(feed.subscribe, feed.snapshot, feed.snapshot);
   const session = useSession();
   const [tab, setTab] = useState<Tab>('Live'), [login, setLogin] = useState(false), [account, setAccount] = useState(false), [delay, setDelay] = useState(0);
   const canvas = useRef<HTMLCanvasElement>(null), sketch = useRef<Sketch | null>(null);
-  const top = useRef<HTMLDivElement>(null), extras = useRef<HTMLDivElement>(null), [trick, setTrick] = useState(false), [glow, setGlow] = useState(false);
+  const top = useRef<HTMLDivElement>(null), extras = useRef<HTMLDivElement>(null), strip = useRef<HTMLDivElement>(null), [trick, setTrick] = useState(false), [glow, setGlow] = useState(false);
   const { state, balls, status } = view, last = balls.at(-1), inn = state && currentInnings(state);
   const [news, setNews] = useState(''), [scene, setScene] = useState<Scene>('pitch'), [stand, setStand] = useState('A'), [batting, setBatting] = useState<Ball | null>(null), [changed, setChanged] = useState<Ball | null>(null);
 
@@ -125,6 +127,8 @@ export function MatchCentre({ matchId, early }: { matchId: string; early: MatchS
   // A friend's invitation opens their stand.
   useEffect(() => { const s = new URLSearchParams(location.search).get('stand') ?? ''; if (STANDS.includes(s)) { setStand(s); setScene('seat'); } }, []);
 
+  useEffect(() => { const look = () => setTab(tabIn(location.hash)); look(); addEventListener('popstate', look); return () => removeEventListener('popstate', look); }, []);
+
   if (status === 'error') return <main className="wrap grid min-h-dvh place-content-center gap-4 p-6 text-center"><p className="font-hand text-3xl">No such match.</p><Link href="/" className="btn">Go to the live match</Link></main>;
 
   const bat = TEAMS[inn?.team ?? 'IND'], bowl = TEAMS[inn?.bowlingTeam ?? 'AUS'], stripes = bat.stripes;
@@ -135,8 +139,10 @@ export function MatchCentre({ matchId, early }: { matchId: string; early: MatchS
   const caughtUp = status !== 'loading' && status !== 'syncing';
   const cut = status === 'reconnecting' || status === 'offline';
   // Keep the score pinned at the top if the fan had scrolled down, and never jump further than that.
-  const go = (t: Tab) => { setTab(t); scrollTo({ top: Math.min(scrollY, (top.current?.offsetHeight ?? 0) + (extras.current?.offsetHeight ?? 0)) }); };
-  const toPredict = () => { setTab('Live'); setGlow(true); setTimeout(() => setGlow(false), 4000); requestAnimationFrame(() => { const h = document.getElementById('predict-title'); h?.focus({ preventScroll: true }); h?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }); };
+  const show = (t: Tab) => { setTab(t); scrollTo({ top: Math.min(scrollY, (top.current?.offsetHeight ?? 0) + (strip.current?.offsetHeight ?? 0) + (extras.current?.offsetHeight ?? 0)) }); };
+  // Each section has its own address, so Back works and a link can open one.
+  const go = (t: Tab) => { if (t !== tab) history.pushState(null, '', `${location.pathname}${location.search}#${t.toLowerCase()}`); show(t); };
+  const toPredict = () => { if (tab !== 'Live') go('Live'); setGlow(true); setTimeout(() => setGlow(false), 4000); requestAnimationFrame(() => { const h = document.getElementById('predict-title'); h?.focus({ preventScroll: true }); h?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }); };
   const replay = (b: Ball) => { if (!matchMedia('(min-width: 900px)').matches) setScene('pitch'); sketch.current?.play(b); if (scrollY > 200) scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); };
   const flip = () => { const day = document.documentElement.classList.toggle('daylight'); try { localStorage.setItem('coc:theme', day ? 'day' : 'night'); } catch { /* fine */ } };
 
@@ -150,13 +156,14 @@ export function MatchCentre({ matchId, early }: { matchId: string; early: MatchS
         </div>
       </div></div>
       <header className="board paint">
-        {state ? <Scoreboard state={state} balls={balls} stopped={cut} /> : early ? <div className="early"><Scoreboard state={early} balls={[]} stopped /><noscript><p className="wrap px-3.5 pb-2 text-sm">This was the score when the page opened. Switch on JavaScript to follow it live.</p></noscript></div> : <div className="wrap flex h-[137px] items-center justify-between p-3.5" aria-label="Loading the score"><div className="grid gap-2"><div className="bone h-4 w-32" /><div className="bone h-10 w-40" /><div className="bone h-4 w-48" /></div><div className="bone size-24 !rounded-full" /></div>}
+        {state ? <Scoreboard state={state} balls={balls} stopped={cut} /> : early ? <div className="early"><Scoreboard state={early} balls={[]} stopped /><noscript><p className="wrap px-3.5 pb-2 text-sm">This was the score when the page opened. Switch on JavaScript to follow it live.</p></noscript></div> : <div className="wrap flex h-[103px] items-center justify-between p-3.5" aria-label="Loading the score"><div className="grid gap-2"><div className="bone h-4 w-32" /><div className="bone h-10 w-40" /><div className="bone h-4 w-48" /></div><div className="bone size-24 !rounded-full" /></div>}
         <div role="status">
           {cut && <p className="bg-six px-3.5 py-2 text-[15px] font-bold text-on-accent">{status === 'offline' ? 'You’re offline.' : 'Hold on, we’ve lost signal.'} {state ? `This is the score ${view.savedAt && !view.fresh ? `saved at ${new Date(view.savedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : 'at the last ball you saw'}. We’ll catch you up. Predict or chat now: it waits on this phone and is sent when you’re back.` : 'We’ll keep trying.'}</p>}
           {!cut && view.missed && view.missed.balls > 0 && <p className="bg-six px-3.5 py-2 text-[15px] font-bold text-on-accent">You missed {plural(view.missed.balls, 'ball')}: {plural(view.missed.runs, 'run')}, {plural(view.missed.wickets, 'wicket')}. All caught up{view.caughtUp ? ` in ${seconds(view.caughtUp.ms)}` : ''}, nothing lost.</p>}
           {!cut && notice && <p className="bg-ink px-3.5 py-2 text-[15px] font-bold text-bg">{notice}</p>}
         </div>
       </header>
+      <div ref={strip}><LastBalls balls={balls} /></div>
       {/* On a phone the next prediction sits right under the score, so both show without scrolling. */}
       {tab === 'Live' && !wide && <div className={`wrap px-3.5 pt-2.5 min-[900px]:hidden ${state ? '' : 'early'}`}>{state || early ? <Predict compact matchId={matchId} state={(state ?? early)!} view={view} delayed={delay > 0} glow={glow} onLogin={() => setLogin(true)} /> : <div className="bone h-[152px]" />}</div>}
       <div className="wrap" ref={extras}>
@@ -193,7 +200,7 @@ export function MatchCentre({ matchId, early }: { matchId: string; early: MatchS
         <p className="mt-2 text-sm text-muted">A simulated match with invented players. No ads, ever. Built for the Krikbuzz Live brief.</p>
         <p className="mt-1 flex justify-center gap-5 text-[15px] font-bold"><Link className="flex min-h-11 items-center underline" href="/proof">Don’t trust us. Test us.</Link><Link className="flex min-h-11 items-center underline" href="/updates">What’s new</Link></p>
       </footer>
-      <nav className="tabs paint" aria-label="Match sections"><div className="mx-auto flex max-w-[560px]">{TABS.map(([t, Icon]) => <button key={t} aria-current={t === tab ? 'page' : undefined} onClick={() => go(t)}><Icon size={23} aria-hidden />{t}</button>)}</div></nav>
+      <nav className="tabs paint" aria-label="Match sections"><div className="mx-auto flex max-w-[560px]">{TABS.map(([t, Icon]) => <a key={t} href={`#${t.toLowerCase()}`} aria-current={t === tab ? 'page' : undefined} onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); go(t); }}><Icon size={23} aria-hidden />{t}</a>)}</div></nav>
       <p className="sr-only" aria-live="polite">{news}</p>
       <IfOnly ball={changed} balls={balls} ready={caughtUp} state={state} onClose={() => setChanged(null)} />
       <PlayBall ball={batting} balls={balls} ready={caughtUp} state={state} challenge={challenge} onClose={stopBatting} />

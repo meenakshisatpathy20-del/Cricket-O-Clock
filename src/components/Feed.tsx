@@ -5,7 +5,7 @@ import { TEAMS } from '../shared/teams.ts';
 import { track } from './Analytics.tsx';
 import { ballName, kind, mark } from '../lib/format.ts';
 
-const FILTERS = ['All', 'Wickets', 'Boundaries', 'Milestones'] as const;
+const FILTERS = ['All', 'This over', 'Boundaries', 'Wickets', 'All runs', 'Milestones'] as const;
 
 /** Balls that took a batter to 50 or 100, or a team past another 50. */
 function milestones(balls: Ball[]): Map<number, string> {
@@ -30,7 +30,12 @@ export function Feed({ balls, blocked, summaries, cycle, onReplay, onIfOnly }: {
   const [only, setOnly] = useState<{ title: string; seqs: number[] } | null>(null);
   const [count, setCount] = useState(20);
   const special = useMemo(() => milestones(balls), [balls]);
-  const shown = balls.filter((b) => (only ? only.seqs.includes(b.seq) : filter === 'All' || (filter === 'Wickets' ? b.isWicket : filter === 'Boundaries' ? b.runs === 4 || b.runs === 6 : special.has(b.seq)))).reverse();
+  const last = balls.at(-1);
+  const fits: Record<(typeof FILTERS)[number], (b: Ball) => boolean> = {
+    All: () => true, 'This over': (b) => b.cycle === last?.cycle && b.innings === last.innings && b.over === last.over,
+    Boundaries: (b) => b.runs === 4 || b.runs === 6, Wickets: (b) => b.isWicket, 'All runs': (b) => b.totalRuns > 0, Milestones: (b) => special.has(b.seq),
+  };
+  const shown = balls.filter((b) => (only ? only.seqs.includes(b.seq) : fits[filter](b))).reverse();
   return (
     <div>
       {summaries.slice(0, 1).map((s) => (

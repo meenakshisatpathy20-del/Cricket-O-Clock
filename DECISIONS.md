@@ -22,7 +22,7 @@
 | Phone storage is not encrypted | Encrypting it | The key would have to sit on the same phone, so it would only look safer. We keep little there, never a password, and logging out deletes unsent messages |
 | Browsers report after a random wait of up to 20 seconds, and totals are saved once a second | Reporting at once | After an outage everyone comes back together. The reports must not become the next outage |
 | argon2 in native code | A JavaScript password library | 50 sign-ups at once must not pause the live feed |
-| Login limit counts wrong passwords only | A limit per network address | 50 fans may share one office address |
+| Ten wrong passwords for one email from one address lock that pair for five minutes | Locking the email for everyone, or a tight limit per address | A stranger could lock the owner out, and 50 fans may share one office address |
 | No default admin password | `admin123` | This repository is public |
 
 ## What broke, and the fix
@@ -69,6 +69,13 @@
 39. **Ask gave up too easily at the start of a match.** With the AI switched off on purpose, "What happened in the last over?" was refused during the first over, because that fact did not exist yet. It now says the first over isn't finished. A test asks 20 common questions after every ball of 24 matches. The same trial used an AI that never answers, and fans waited 7 seconds; when our own rules know the answer, they now wait 3.5 at most.
 40. **"0/0, no signal" while the match was running.** A PageSpeed screenshot showed it. Its test browser can't open a WebSocket, and neither can some office networks. New visitors started from an empty card and stayed there. Now the real score shows until the balls are in, and if a WebSocket won't open, balls are fetched every 2 seconds by ordinary requests. Two browser tests block the WebSocket on purpose.
 41. **The hidden stadium was slowing phones down.** Over 300 seats were drawn even when nobody was looking at them. They are now drawn when the Stadium view is opened. Fonts load earlier and API replies are compressed.
+42. **One rude hang-up could stop a server.** If a phone opened a WebSocket for a match that doesn't exist and vanished at once, nobody was listening for the error and Node.js stopped the whole program. A badly typed address did the same. We found it by attacking our own server. The other server would have carried on, but one person could have stopped both. A test now hangs up 120 times.
+43. **A stranger could lock you out of your account.** Ten wrong passwords locked the email for everyone, its owner included. Wrong guesses now count for that email *from that address*.
+44. **The shared admin had a loophole.** "End the innings" is one request but many balls, so it slipped under the 60-ball limit: 8 requests bowled 489 balls. It now costs every ball that is left.
+45. **More look-alike characters.** After the hyphen in the fact check we tried eight more tricks: other dashes, invisible characters, special spaces, digits from other scripts. All eight got through. The text is now made plain before it is checked.
+46. **The 14-day clean-up could eat a match in progress.** The practice match can stand still for weeks, and its older balls would have gone while it was still being played. The current match is now never touched. The clean-up also runs at start, because a server updated often never reached its six-hour timer.
+47. **Links shared from the live site had no picture.** They pointed at `localhost`, because the public address was never given to the build. A free website checker showed it.
+48. **Small things two UX checkers found.** Phones had no "This over" filter, the tabs were buttons and not links (so Back did nothing), some text was under 12 px, and the pinned score took too much of a small screen.
 
 **Ideas we turned down.** A 2x points bonus for a roaring stand would have broken the brief's 10, 3 and 0 scoring. A "captain's call" vote (spin or pace, pinch-hitter or anchor) would have needed made-up results, because our simulator has no such choices.
 

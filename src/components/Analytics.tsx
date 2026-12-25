@@ -10,7 +10,7 @@ export function track(event: 'signup' | 'predict' | 'ask' | 'chat' | 'proof_test
 /** Navigation clicks and how far down a page people read. One listener each, so no other component has to know. */
 function watchBrowsing() {
   let page = '', deepest = 0;
-  const onClick = (e: MouseEvent) => { const el = (e.target as Element).closest?.('nav button, footer a'); if (el) track('nav_click', { label: el.textContent!.trim() }); };
+  const onClick = (e: MouseEvent) => { const el = (e.target as Element).closest?.('nav a, footer a'); if (el) track('nav_click', { label: el.textContent!.trim() }); };
   const onScroll = () => {
     if (page !== location.pathname) { page = location.pathname; deepest = 0; }
     const room = document.documentElement.scrollHeight - innerHeight, percent = room > 0 ? (scrollY / room) * 100 : 0;

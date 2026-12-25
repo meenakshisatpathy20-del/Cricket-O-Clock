@@ -20,6 +20,27 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run test:contract
+  screens:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: cricket, POSTGRES_PASSWORD: cricket, POSTGRES_DB: cricket }
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U cricket" --health-interval 2s --health-retries 20
+    env: { DATABASE_URL: 'postgres://cricket:cricket@localhost:5432/cricket', ADMIN_EMAIL: admin@cricketoclock.app, ADMIN_PASSWORD: ci-password-1 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci && npm install --no-save playwright && npx playwright install --with-deps chromium
+      - run: npm run build
+      - run: (npm start > server.log 2>&1 &) && curl --fail --silent --retry 40 --retry-delay 1 --retry-all-errors localhost:3000/api/health
+      - run: node tests/a11y.cjs http://localhost:3000
+      - run: node tests/browser.cjs http://localhost:3000
+      - run: node tests/phone.cjs http://localhost:3000
+      - if: failure()
+        run: tail -60 server.log
   docker:
     runs-on: ubuntu-latest
     steps:

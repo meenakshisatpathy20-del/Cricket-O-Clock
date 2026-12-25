@@ -22,8 +22,8 @@ const earlyInOver = () => until('a fresh over', async () => { const m = await de
   const jobs = {
     'analytics events': async () => {
       const f = await open(); await f.live(); await f.page.evaluate(() => { window.seen = []; window.gtag = (_, name, data) => window.seen.push([name, data]); });
-      await f.page.click('nav button:has-text("Card")'); await f.page.waitForSelector('text=Squads'); await f.page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight)); await f.page.waitForTimeout(300);
-      await f.page.click('nav button:has-text("Live")'); await f.page.click('button.chip:text-is("Wickets")');
+      await f.page.click('nav a:has-text("Card")'); await f.page.waitForSelector('text=Squads'); await f.page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight)); await f.page.waitForTimeout(300);
+      await f.page.click('nav a:has-text("Live")'); await f.page.click('button.chip:text-is("Wickets")');
       const seen = await f.page.evaluate(() => window.seen), has = (n, k, v) => seen.some(([name, d]) => name === n && d[k] === v);
       check('navigation, scroll depth and filter events fire', has('nav_click', 'label', 'Card') && has('scroll_depth', 'percent', 100) && has('filter_commentary', 'filter', 'Wickets'), JSON.stringify(seen));
       return { errors: f.errors };
@@ -47,7 +47,7 @@ const earlyInOver = () => until('a fresh over', async () => { const m = await de
       check('the match never stopped', await f.live() > 0); return { errors: f.errors };
     },
     'vote, shirt and card': async () => {
-      const f = await open(); await f.live(); await f.page.click('nav button:has-text("Card")');
+      const f = await open(); await f.live(); await f.page.click('nav a:has-text("Card")');
       const pick = f.page.locator('section:has(#player-title) button');
       await until('a performer', async () => (await pick.count()) > 0 && !(await demo()).result, 60_000);
       await pick.first().click(); await f.page.waitForSelector('text=Your vote');
@@ -56,10 +56,10 @@ const earlyInOver = () => until('a fresh over', async () => { const m = await de
       await f.page.waitForFunction(() => JSON.parse(localStorage.getItem('coc:session')).user.shirt === 'IND-18');
       check('the Selector badge is won', await f.page.locator('dialog[open] li:has-text("Selector") >> text=Won').count() === 1);
       if (process.env.SHOTS) await f.page.screenshot({ path: `${process.env.SHOTS}/card.png` });
-      await f.page.keyboard.press('Escape'); await f.page.click('nav button:has-text("Chat")'); await f.page.fill('[aria-label="Your message"]', 'Come on!'); await f.page.click('form button.btn');
+      await f.page.keyboard.press('Escape'); await f.page.click('nav a:has-text("Chat")'); await f.page.fill('[aria-label="Your message"]', 'Come on!'); await f.page.click('form button.btn');
       await f.page.waitForSelector('[role=log] li:has-text("Come on!") >> text=18');
       check('the shirt shows in chat', true);
-      if (process.env.SHOTS) { await f.page.click('nav button:has-text("Card")'); await f.page.locator('#player-title').scrollIntoViewIfNeeded(); await f.page.screenshot({ path: `${process.env.SHOTS}/vote.png` }); }
+      if (process.env.SHOTS) { await f.page.click('nav a:has-text("Card")'); await f.page.locator('#player-title').scrollIntoViewIfNeeded(); await f.page.screenshot({ path: `${process.env.SHOTS}/vote.png` }); }
       for (const width of [320, 1280]) { await f.page.setViewportSize({ width, height: 850 }); check(`no sideways scrolling at ${width}`, await f.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); }
       return { errors: f.errors };
     },
@@ -78,12 +78,14 @@ const earlyInOver = () => until('a fresh over', async () => { const m = await de
     const page = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage(), errors = [], seen = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.routeWebSocket(/\/ws/, act);
+    const from = Math.max(0, (await demo()).lastSeq - 1);
     await page.goto(base);
     const score = () => page.locator('header [data-testid=score]').getAttribute('aria-label');
     const seq = () => page.evaluate(() => JSON.parse(localStorage.getItem('coc:match:demo') ?? 'null')?.state.seq ?? 0);
     // The score on the page must always be one the server really had, never an empty card.
-    const real = new Set(), end = Date.now() + 16_000;
-    while (Date.now() < end) { const m = await demo(); real.add(`${m.score.runs} for ${m.score.wickets}`); seen.push(await score()); await page.waitForTimeout(300); }
+    const end = Date.now() + 16_000;
+    while (Date.now() < end) { seen.push(await score()); await page.waitForTimeout(300); }
+    const { balls } = await (await fetch(`${base}/api/matches/demo/balls?since=${from}`)).json(), real = new Set(balls.map((b) => `${b.score.runs} for ${b.score.wickets}`));
     check(`${how}: only real scores are shown`, seen.every((s) => real.has(s)), `${[...new Set(seen)]} not in ${[...real]}`);
     check(`${how}: it is live anyway`, await page.locator('.live-dot:not(.off)').count() > 0 && !await page.locator('text=lost signal').count());
     const a = await seq(); check(`${how}: balls keep arriving`, await until('new balls', async () => (await seq()) >= a + 3, 14_000).catch(() => false));

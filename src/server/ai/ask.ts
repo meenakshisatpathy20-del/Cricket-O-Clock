@@ -1,9 +1,10 @@
 // "Ask the match". Code works out the facts; the AI only chooses and words them; code checks the wording.
 import type { MatchState } from '../../shared/types.ts';
-import { findInvention } from './check.ts';
+import { findInvention, plainHyphens } from './check.ts';
 import { count } from './counters.ts';
 import type { Fact } from './facts.ts';
 import { matchFacts, REFUSAL, UNKNOWABLE } from './match-facts.ts';
+import { locallyAbusive } from './moderation.ts';
 import { askJson } from './provider.ts';
 
 export interface Answer { answer: string; answered: boolean; evidence: string[]; source: 'ai' | 'facts'; blocked?: boolean }
@@ -27,10 +28,11 @@ export async function askMatch(question: string, m: MatchState, facts: Fact[], p
     if ((!r.answerable || !used.length || !r.answer) && local.length) { count('ask_answered'); return fromFacts(); }
     if (!r.answerable || !used.length || !r.answer) { count('ask_refused'); return { answer: REFUSAL, answered: false, evidence: [], source: 'ai' }; }
     const evidence = used.slice(0, 4).map((f) => f.text);
-    // Numbers must come from the facts the AI says it used, not just from anywhere in the match.
-    if (findInvention(r.answer, evidence.join(' '))) { count('ask_corrected'); return { ...(local.length ? fromFacts() : { answer: evidence.join(' '), answered: true, evidence, source: 'facts' as const }), blocked: true }; }
+    // Numbers must come from the facts the AI says it used, not just from anywhere in the match. A trick question must not make it rude either.
+    const words = plainHyphens(String(r.answer));
+    if (findInvention(words, evidence.join(' ')) || locallyAbusive(words)) { count('ask_corrected'); return { ...(local.length ? fromFacts() : { answer: evidence.join(' '), answered: true, evidence, source: 'facts' as const }), blocked: true }; }
     count('ask_answered');
-    return { answer: r.answer.slice(0, 600), answered: true, evidence, source: 'ai' };
+    return { answer: words.slice(0, 600), answered: true, evidence, source: 'ai' };
   } catch {
     count(local.length ? 'ask_answered' : 'ask_refused');
     return local.length ? fromFacts() : { answer: REFUSAL, answered: false, evidence: [], source: 'facts' };

@@ -14,7 +14,7 @@ function OverClock({ balls, stopped }: { balls: Ball[]; stopped: boolean }) {
     <svg viewBox="-1 -1 82 82" className={`clock ${stopped ? 'stopped' : ''}`} role="img" aria-label={`Over clock: ${over.length} of 6 legal balls bowled`}>
       {Array.from({ length: 6 }, (_, i) => {
         const a = ((i * 60 + 30 - 90) * Math.PI) / 180, x = Math.round((40 + 31 * Math.cos(a)) * 10) / 10, y = Math.round((40 + 31 * Math.sin(a)) * 10) / 10, b = over[i];
-        return <g key={i}><circle cx={x} cy={y} r="7.5" className={`slot ${b ? `on ${kind(b)}` : ''}`} />{b && <text x={x} y={y + 3.6} className={kind(b)}>{b.extraType ? b.extras : mark(b)}</text>}</g>;
+        return <g key={i}><circle cx={x} cy={y} r="8.5" className={`slot ${b ? `on ${kind(b)}` : ''}`} />{b && <text x={x} y={y + 4.2} className={kind(b)}>{b.extraType ? b.extras : mark(b)}</text>}</g>;
       })}
       <g className="face"><circle cx="40" cy="40" r="20" fill="#b91c33" stroke="var(--text)" strokeWidth="2" /><path d="M29 24q9 16 0 32M51 24q-9 16 0 32" stroke="#fff" strokeWidth="1.6" strokeDasharray="2.5 2.5" fill="none" /></g>
       <g className="hand" style={{ transform: `rotate(${turn}deg)` }}><path d="M40 42V29" stroke="var(--text)" strokeWidth="3" strokeLinecap="round" /><path d="M40 30V19" stroke="#e5b567" strokeWidth="6" strokeLinecap="round" /></g>
@@ -42,12 +42,18 @@ export function Scoreboard({ state, balls, stopped }: { state: MatchState; balls
         </div>
         <OverClock balls={balls} stopped={stopped} />
       </div>
-      <ol className="flex h-[34px] justify-end gap-[5px] overflow-hidden px-3.5 pb-2" aria-label="Latest balls, oldest first">
-        {balls.slice(-12).map((b, i, all) => <li key={b.seq} className={`ball ${kind(b)} ${i < all.length - 10 ? 'max-[479px]:hidden' : ''}`} aria-label={`${ballName(b)}: ${b.isWicket ? 'wicket' : plural(b.totalRuns, 'run')}${b.extraType ? `, ${b.extraType}` : ''}`}>{mark(b)}</li>)}
-      </ol>
     </div>
   );
 }
+
+/** The last balls, under the pinned score. They scroll away with the page, so a small phone keeps more room for reading. */
+export const LastBalls = ({ balls }: { balls: Ball[] }) => (
+  <div className="paint border-b border-line"><div className="wrap">
+      <ol className="flex h-[34px] justify-end gap-[5px] overflow-hidden px-3.5 pb-2" aria-label="Latest balls, oldest first">
+        {balls.slice(-12).map((b, i, all) => <li key={b.seq} className={`ball ${kind(b)} ${i < all.length - 10 ? 'max-[479px]:hidden' : ''}`} aria-label={`${ballName(b)}: ${b.isWicket ? 'wicket' : plural(b.totalRuns, 'run')}${b.extraType ? `, ${b.extraType}` : ''}`}>{mark(b)}</li>)}
+      </ol>
+  </div></div>
+);
 
 export function Pulse({ state, last }: { state: MatchState; last?: Ball }) {
   const inn = currentInnings(state), bat = TEAMS[inn.team], bowl = TEAMS[inn.bowlingTeam], p = winChance(state), beat = matchPulse(state, last?.runs, last?.isWicket);

@@ -34,7 +34,7 @@ services:
     ports: ['${BIND:-}80:80', '${BIND:-}443:443']
     environment: { SITE: '${SITE:?}' }
     volumes: ['./Caddyfile:/etc/caddy/Caddyfile:ro', 'certificates:/data']
-  app1: { <<: *app, build: .. }
+  app1: { <<: *app, build: { context: .., args: { SITE: '${SITE:?}' } } }
   app2: *app
   redis: { image: 'redis:7-alpine', restart: unless-stopped, logging: *log, command: ['redis-server', '--save', '', '--maxmemory', '100mb', '--maxmemory-policy', 'volatile-ttl'] }
   db:

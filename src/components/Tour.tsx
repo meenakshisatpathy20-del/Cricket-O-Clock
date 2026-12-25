@@ -10,7 +10,7 @@ export function Tour({ canPlay, canCut, onPredict, onPlay, onCut, onTrick }: { c
   const [open, setOpen] = useState(true), [done, setDone] = useState<string[]>([]);
   useEffect(() => { try { setOpen(localStorage.getItem(KEY) !== 'done'); } catch { /* starts open */ } }, []);
   const toggle = () => { setOpen(!open); try { if (open) localStorage.setItem(KEY, 'done'); else localStorage.removeItem(KEY); } catch { /* opens again next time */ } };
-  const box = 'grid min-h-[60px] content-center rounded-xl border border-control bg-raised px-0.5 py-1.5 text-center text-xs min-[420px]:text-[13px] font-bold leading-tight disabled:opacity-55';
+  const box = 'grid min-h-[60px] content-center rounded-xl border border-control px-0.5 py-1.5 text-center text-xs min-[420px]:text-[13px] font-bold leading-tight disabled:opacity-55';
   const go = (what: string, fn: () => void) => () => { track('tour', { step: what }); setDone((d) => [...d, what]); fn(); };
   const name = (n: number, what: string, text: string) => <><span className="text-xs text-muted">{done.includes(what) ? <>✓<span className="sr-only"> done</span></> : n}</span>{text}</>;
   return (

@@ -63,7 +63,9 @@ export function startAlwaysLive() {
     busy = true;
     try { await play('demo', { minGapMs: config.ballIntervalMs - 100 }); } catch (err) { report('Ball')(err as Error); } finally { busy = false; }
   }, 50);
-  const cleaner = setInterval(() => void tidyUp().catch(report('Clean-up')), 6 * 3_600_000);
+  // Once at the start too: a server that is updated often would otherwise never reach the six hours.
+  const clean = () => void tidyUp().catch(report('Clean-up')), cleaner = setInterval(clean, 6 * 3_600_000);
+  clean();
   return () => { running = false; clearInterval(timer); clearInterval(cleaner); };
 }
 

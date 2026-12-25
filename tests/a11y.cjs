@@ -14,8 +14,8 @@ const axe = require.resolve('axe-core/axe.min.js');
       for (const v of r.violations) for (const n of v.nodes) found.set(`${v.id} | ${n.html.slice(0, 130)}`, `${name}: ${(n.any[0]?.message ?? v.help).slice(0, 200)}`);
     };
     await page.goto(base); await page.waitForSelector('[data-testid=score]'); await page.waitForTimeout(3000);
-    for (const tab of ['Live', 'Card', 'Chat', 'Ask', 'Ranks']) { await page.click(`nav button:has-text("${tab}")`); await page.waitForTimeout(200); await check(`${theme} ${tab}`); }
-    await page.click('nav button:has-text("Live")');
+    for (const tab of ['Live', 'Card', 'Chat', 'Ask', 'Ranks']) { await page.click(`nav a:has-text("${tab}")`); await page.waitForTimeout(200); await check(`${theme} ${tab}`); }
+    await page.click('nav a:has-text("Live")');
     for (const view of ['Stadium', 'My seat']) { await page.click(`button:text-is("${view}")`); await page.waitForTimeout(300); await check(`${theme} ${view}`); }
     await page.click('button:has-text("Play this ball")'); await page.waitForTimeout(200); await check(`${theme} play this ball`); await page.keyboard.press('Escape');
     await page.click('.if-only >> nth=0'); await page.click('dialog[open] .chip >> nth=0'); await page.waitForTimeout(1500); await check(`${theme} if only`); await page.keyboard.press('Escape');

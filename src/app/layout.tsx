@@ -19,7 +19,8 @@ export const metadata: Metadata = {
   manifest: '/manifest.webmanifest',
   icons: { icon: '/icon.svg', apple: '/icon-192.png' },
   appleWebApp: { capable: true, title: "Cricket O'Clock", statusBarStyle: 'default' },
-  openGraph: { title: "Cricket O'Clock", description: "It's always cricket o'clock.", type: 'website', images: ['/icon-512.png'] },
+  openGraph: { title: "Cricket O'Clock: live cricket that never misses a ball", description: 'Predict each over, play the ball yourself and ask the match anything. No ads.', type: 'website', siteName: "Cricket O'Clock", images: [{ url: '/og.png', width: 1200, height: 630, alt: 'The live scoreboard and stadium in Cricket O\'Clock' }] },
+  twitter: { card: 'summary_large_image' },
 };
 export const viewport: Viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover', themeColor: '#0b3222' };
 

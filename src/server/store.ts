@@ -287,7 +287,8 @@ export async function verify(matchId: string) {
 
 export async function tidyUp() {
   const old = new Date(Date.now() - config.keepDays * 86_400_000);
-  await db.delete(t.balls).where(lt(t.balls.createdAt, old));
+  // Never the match being played: the practice ground can stand still for weeks, and its score is rebuilt from its balls.
+  await db.delete(t.balls).where(and(lt(t.balls.createdAt, old), sql`${t.balls.cycle} < (select (state->>'cycle')::int from matches where id = ${t.balls.matchId})`));
   await db.delete(t.chatMessages).where(lt(t.chatMessages.createdAt, old));
   await db.delete(t.crashes).where(lt(t.crashes.lastAt, old));
 }

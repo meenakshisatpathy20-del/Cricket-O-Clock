@@ -50,8 +50,13 @@ export function rolesMixed(text: string, b: BallFacts, mustName = true): string 
   return null;
 }
 
-/** Models type "long on", "mid-wicket", or a special hyphen that looks the same. Any of these would hide a wrong place from the check. */
-export const plainHyphens = (text: string) => text.replace(/[\u2010\u2011]/g, '-').replace(/\blong (on|off)\b(?! \w+ing)/gi, 'long-$1').replace(/\bmid[- ]wicket\b/gi, 'midwicket');
+/**
+ * Look-alike characters would hide a wrong place or number from the check, so the text is made plain first: full-width
+ * and other digits, invisible characters, special spaces, and every hyphen or dash inside a word. Then "long on" and "mid-wicket" become our names.
+ */
+export const plainHyphens = (text: string) => text.normalize('NFKC').replace(/[\p{Cf}\u034f]/gu, '').replace(/\s+/g, ' ')
+  .replace(/\p{Nd}/gu, (d) => { let zero = d.codePointAt(0)!; while (/\p{Nd}/u.test(String.fromCodePoint(zero - 1)) && d.codePointAt(0)! - zero < 9) zero--; return String(d.codePointAt(0)! - zero); })
+  .replace(/[\u2010\u2011]|(?<=\p{L})[\u2012\u2013\u2212](?=\p{L})/gu, '-').replace(/\blong (on|off)\b(?! \w+ing)/gi, 'long-$1').replace(/\bmid[- ]wicket\b/gi, 'midwicket');
 /** Commentary has stricter rules: it must also describe the right event, in the right place. */
 export function checkCommentary(text: string, b: BallFacts, facts: string, mustName = true): string | null {
   text = plainHyphens(text);

@@ -14,6 +14,17 @@ import { ABUSE, FINE } from '../../src/server/ai/moderation-examples.ts';
 const ball: BallFacts = { innings: 1, over: 5, ballInOver: 3, batter: 'Kabir Sethia', nonStriker: 'Dev Malhani', bowler: 'Jai Walkerby', runs: 4, extras: 0, extraType: null, isWicket: false, wicketType: null, freeHit: false, zone: 'cover', angle: 50, distance: 1 };
 const facts = JSON.stringify({ batter: ball.batter, bowler: ball.bowler, runsOffBat: 4, place: ball.zone, scoreAfter: '45/2' });
 
+describe('look-alike characters', () => {
+  // The ball went to cover, so every one of these places and numbers is wrong, however it is typed.
+  it.each(['long\u2011off', 'long\u2013off', 'long\u00a0off', 'mid\u2212wicket', 'mid\u00adwicket', 'mid\u200bwicket', 'fine\u00a0leg', 'cover, now on \uff15\uff10', 'cover, now on \u0665\u0660', 'cover, now on \u096b\u0966'])('can not hide a wrong place or number: %j', (place) => {
+    expect(checkCommentary(`Kabir Sethia hits four past ${place}!`, ball, facts)).not.toBeNull();
+  });
+  it('leaves honest punctuation alone', () => {
+    expect(checkCommentary('Four \u2013 what a shot from Kabir Sethia, through cover!', ball, facts)).toBeNull();
+    expect(checkCommentary('Four\u2014Kabir Sethia finds cover\u2026 lovely!', ball, facts)).toBeNull();
+  });
+});
+
 describe('commentary check', () => {
   it.each([
     ['Kabir Sethia finds the cover boundary for four!', null],

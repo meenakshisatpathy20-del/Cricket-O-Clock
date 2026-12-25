@@ -121,10 +121,11 @@ Built with Next.js, React, TypeScript, Fastify, plain WebSockets, Postgres and R
 
 ## What went wrong
 
-The full list of 41 is in [DECISIONS.md](DECISIONS.md). My favourites:
+The full list of 48 is in [DECISIONS.md](DECISIONS.md). My favourites:
 
 - **A player called Will.** "Who will win?" was refused, because the app thought we were asking about him.
 - **An overconfident forecast.** When it said 90%, teams won 71% of the time. It was fitted again on 5,000 simulated matches and is now tested against different ones.
+- **One rude hang-up.** A phone that vanished at the wrong moment could stop a whole server. We found it by attacking our own site, and a test now does it 120 times.
 - **An invisible hyphen.** One AI model types "long‑off" with a special hyphen, and a wrong fielding place slipped past our fact check.
 - **A filter that looked better than it was.** Our chat rules passed every example we had written, then caught only 7 of 20 new insults. That's why the AI check and the report button stay.
 
@@ -135,7 +136,7 @@ The full list of 41 is in [DECISIONS.md](DECISIONS.md). My favourites:
 | Fan | `fan@test.cricketoclock.app` | `howzat-fan` | Everything a fan can |
 | Admin | `admin@test.cricketoclock.app` | `howzat-admin` | Also force the next ball, from the panel on the Live tab or with `POST /api/matches/:id/simulate` |
 
-Or tap **Play as a guest**. Both logins are shared and public on purpose, so the admin one is limited: about 60 simulated balls a minute, no crash reports, and no removing a fan's message alone. The site owner has a separate admin account.
+Or tap **Play as a guest**. Both logins are shared and public on purpose, so the admin one is limited: about 60 simulated balls a minute on each server, no crash reports, and no removing a fan's message alone. The site owner has a separate admin account.
 
 ## Feature status
 
@@ -183,6 +184,8 @@ It works without an AI key: every ball gets a built-in line, and Ask answers fro
 | `npm run eval:ai` | A real AI model in all four jobs. Set the `AI_` values first |
 | `node tests/browser.cjs <address>` | A real browser through lost signal, an expired login and a phone clock five hours wrong (needs Playwright) |
 | `node tests/a11y.cjs <address>` | WCAG A and AA checks on every screen, both themes (needs Playwright) |
+
+All of these run on GitHub for every push, except the load test and the two AI checks. The live contract test runs there against a full copy of the AWS set-up.
 
 Measured on one development machine, so without internet delay: 1,000 fans with 200 cut off, 5,000 deliveries, none missed or repeated, slowest 25 ms.
 
@@ -246,7 +249,7 @@ AI was used heavily to build this, and this is the honest account.
 | Work | What the AI did | What I did, and how it was checked |
 |---|---|---|
 | Research and plan | Read the brief, looked at other cricket apps, suggested ideas | Chose the name, the direction and what to leave out |
-| Code | An AI coding assistant wrote most of it | Decided the features and look, tried the app and sent it back for changes. Checked by types, 180+ unit tests and contract tests on two servers |
+| Code | An AI coding assistant wrote most of it | Decided the features and look, tried the app and sent it back for changes. Checked by types, 190+ unit tests and contract tests on two servers |
 | Cricket maths | Wrote the rules, then a second scorer in a different way | The two must agree on every figure over 3,000 random matches |
 | Tests | Wrote them, including ones that attack our own API | They run on every push. They found most of the bugs in [DECISIONS.md](DECISIONS.md) |
 | Look and wording | Drafts of screens and text | I asked for a light theme, then rejected the plain white one for a cricket ground |
@@ -272,6 +275,7 @@ The main ones: the match is simulated, the win chance is an estimate for our sim
 - Offline chat older than 15 minutes is not sent, and the fan is told. Taking a seat needs a connection.
 - Voice questions need a browser with speech recognition. On iPhone, alerts need the app on the Home Screen.
 - After more than an hour away, a fan gets the current match in full, not every ball in between.
+- There is no limit on how many live connections one address may open, because a whole office or college can share one. A real launch would need protection in front of the server.
 - Balls and chat are deleted after 14 days to keep the database small. Points and results stay.
 - A guest can add an email on their player card and keep every point. One who loses their login before that can't get the account back. We send no email, so there is no password reset. Browser reports on the Proof page are sent without a login, so someone could inflate them.
 - A vote for player of the match needs a connection.

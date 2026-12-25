@@ -21,7 +21,7 @@ import { publish, redisReady } from './bus.ts';
 import { config } from './config.ts';
 import { room, viewers } from './hub.ts';
 import { isTestLogin, TEST_ADMIN_BALLS } from './testlogins.ts';
-import { waitTime, waitToSpend } from './limits.ts';
+import { failedLogins, waitTime, waitToSpend } from './limits.ts';
 import { simulate } from './play.ts';
 import { isPushAddress, pushKey, removePush, savePush } from './push.ts';
 import { ballsAfter, blockedLines, cycleBalls, fanStats, getMatch, lastFansPlayer, leaderboard, matchAt, MATCHES, momentOf, myPlayerVote, myPredictions, playerVotes, recentChat, recentCrashes, recentResults, reportChat, saveChat, saveCrash, savePrediction, seatsTaken, sentBefore, standBoard, summaries, takeSeat, verify, votePlayer, votesFor } from './store.ts';
@@ -41,7 +41,9 @@ const playerBody = z.object({ player: z.string().min(1).max(60), cycle: z.number
 const reportBody = z.object({ kind: z.enum(['crash', 'caught_up', 'rebuilt']), message: typed.pipe(z.string().max(300)).optional(), ms: z.number().min(0).max(600_000).optional() });
 const simulateBody = z.object({ outcome: z.preprocess((v) => (typeof v === 'number' ? String(v) : v), z.enum([...OUTCOMES, 'end-innings']).optional()), count: z.number().int().min(1).max(130).default(1) });
 const pushBody = z.object({ endpoint: z.string().max(1000).refine(isPushAddress, 'Unknown push service'), keys: z.object({ p256dh: z.string().regex(/^[\w+/=-]{1,200}$/), auth: z.string().regex(/^[\w+/=-]{1,100}$/) }) });
-const sinceQuery = z.object({ since: z.coerce.number().int().min(0).default(0) });
+/** The largest number a database column of ours can hold. Anything above it is a mistake, not a server fault. */
+const MAX = 2_000_000_000;
+const sinceQuery = z.object({ since: z.coerce.number().int().min(0).max(MAX).default(0) });
 
 const matchId = (req: FastifyRequest) => (req.params as { id: string }).id;
 
@@ -72,19 +74,22 @@ export function addApi(app: FastifyInstance) {
 
   app.get('/api/health', async () => ({ status: 'ok' }));
 
-  app.post('/api/auth/signup', async (req, reply) => {
+  // Checking a password is slow on purpose, so one address can't ask for thousands. Far above what a full office needs.
+  const busy = gentle('auth', 300);
+  app.post('/api/auth/signup', { preHandler: busy }, async (req, reply) => {
     const b = signupBody.parse(req.body);
     if (isTestLogin(b.email)) return reply.code(409).send({ error: 'That address is kept for the test logins.' });
     const session = await signUp(b.email, b.password, b.name);
     return session ? reply.code(201).send(session) : reply.code(409).send({ error: 'That email already has an account. Log in instead.' });
   });
-  app.post('/api/auth/login', async (req, reply) => {
-    const b = loginBody.parse(req.body);
+  app.post('/api/auth/login', { preHandler: busy }, async (req, reply) => {
+    // Counted for this email from this address, so a stranger's wrong guesses can't lock the real owner out.
+    const b = loginBody.parse(req.body), who = `${b.email} ${addressOf(req)}`;
     // Anyone may know the shared logins, so wrong guesses must not lock judges out of them.
-    const wait = isTestLogin(b.email) ? 0 : failedLogins(b.email);
+    const wait = isTestLogin(b.email) ? 0 : failedLogins(who);
     if (wait > 0) return tooMany(reply, wait, 'Too many wrong passwords. Try again in a few minutes.');
     const session = await logIn(b.email, b.password);
-    if (!session) { if (!isTestLogin(b.email)) failedLogins(b.email, true); return reply.code(401).send({ error: 'Wrong email or password' }); }
+    if (!session) { if (!isTestLogin(b.email)) failedLogins(who, true); return reply.code(401).send({ error: 'Wrong email or password' }); }
     return session;
   });
   // A guest adds an email and password, and keeps their points, seat and badges.
@@ -118,7 +123,7 @@ export function addApi(app: FastifyInstance) {
   // Every ball after `since`, oldest first. A very old `since` gets the newest 1,500 (over an hour of play).
   app.get('/api/matches/:id/balls', open, async (req) => ({ balls: await ballsAfter(matchId(req), sinceQuery.parse(req.query).since) }));
 
-  const oneBall = z.object({ seq: z.coerce.number().int().min(1).max(2_000_000_000) });
+  const oneBall = z.object({ seq: z.coerce.number().int().min(1).max(MAX) });
   app.get('/api/matches/:id/balls/:seq', { preHandler: [matchExists, gentle('moment', 60)] }, async (req, reply) => {
     const balls = await momentOf(matchId(req), oneBall.parse(req.params).seq);
     return balls ? { balls, maxOvers: room(matchId(req))!.state.maxOvers } : reply.code(404).send({ error: 'That ball is too old to replay' });
@@ -132,7 +137,7 @@ export function addApi(app: FastifyInstance) {
   });
   app.get('/api/matches/:id/predictions', fan, async (req) => ({ predictions: await myPredictions(matchId(req), req.user.id) }));
   app.get('/api/matches/:id/votes', open, async (req, reply) => {
-    const q = z.object({ innings: z.coerce.number().pipe(z.union([z.literal(1), z.literal(2)])), over: z.coerce.number().int().min(1) }).parse(req.query);
+    const q = z.object({ innings: z.coerce.number().pipe(z.union([z.literal(1), z.literal(2)])), over: z.coerce.number().int().min(1).max(MAX) }).parse(req.query);
     const s = room(matchId(req))!.state;
     // Votes stay hidden until the over starts, so nobody can copy the crowd.
     if (openOver(s, q.innings, q.over)) return reply.code(409).send({ error: 'Votes appear when the over starts' });
@@ -226,7 +231,9 @@ export function addApi(app: FastifyInstance) {
   app.post('/api/matches/:id/simulate', { preHandler: [matchExists, requireAdmin] }, async (req, reply) => {
     const b = simulateBody.parse(req.body ?? {});
     const most = isTestLogin(req.user.email) ? TEST_ADMIN_BALLS : config.simBallsPerMinute;
-    const wait = waitToSpend(`sim:${req.user.id}`, b.count, most, 60_000);
+    // "end-innings" is one request but many balls, so it costs every legal ball that is left.
+    const s = room(matchId(req))!.state, inn = currentInnings(s), cost = b.outcome === 'end-innings' ? (s.result || inn.closed ? s.maxOvers * 6 : s.maxOvers * 6 - inn.legal) : b.count;
+    const wait = waitToSpend(`sim:${req.user.id}`, cost, most, 60_000);
     if (wait > 0) return tooMany(reply, wait, `At most ${most} simulated balls a minute`);
     return { balls: await simulate(matchId(req), b.outcome, b.count) };
   });
@@ -247,14 +254,4 @@ export function addApi(app: FastifyInstance) {
   app.get('/api/push/key', async () => ({ key: pushKey() }));
   app.post('/api/matches/:id/push', { preHandler: [matchExists, gentle('push', 30)] }, async (req, reply) => { await savePush(matchId(req), pushBody.parse(req.body)); return reply.code(201).send({ ok: true }); });
   app.post('/api/push/remove', { preHandler: gentle('push', 30) }, async (req) => { await removePush(z.object({ endpoint: z.string().max(1000) }).parse(req.body).endpoint); return { ok: true }; });
-}
-
-// Only wrong passwords count, so 50 fans on one office network can all log in.
-const wrong = new Map<string, number[]>();
-function failedLogins(address: string, add = false): number {
-  const now = Date.now(), windowMs = 5 * 60_000;
-  const list = (wrong.get(address) ?? []).filter((x) => x > now - windowMs);
-  if (add) list.push(now);
-  if (list.length) wrong.set(address, list); else wrong.delete(address);
-  return list.length >= 10 ? list[0] + windowMs - now : 0;
 }
