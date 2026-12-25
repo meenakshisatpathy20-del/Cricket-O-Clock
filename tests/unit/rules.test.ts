@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyBall, bucketOf, currentInnings, newMatch, prepare, replay, runRate, scoreOf, toOvers } from '../../src/engine/rules.ts';
+import { ballsToLock, nextOver } from '../../src/engine/predictions.ts';
 import { nextBall, type Outcome } from '../../src/engine/simulator.ts';
 import type { BallFacts, MatchState } from '../../src/shared/types.ts';
 
@@ -18,6 +19,16 @@ describe('overs and run rate', () => {
 });
 
 describe('extras', () => {
+  it('an over that opens with a wide has begun: the next one is six balls away, not zero', () => {
+    let s = start();
+    expect(ballsToLock(s)).toBe(0);
+    s = bowl(s, 'wide');
+    expect([nextOver(s).over, ballsToLock(s)]).toEqual([2, 6]);
+    for (let i = 0; i < 6; i++) s = bowl(s, '0');
+    expect(ballsToLock(s)).toBe(0);
+    s = bowl(s, 'wide');
+    expect([nextOver(s).over, ballsToLock(s)]).toEqual([3, 6]);
+  });
   it('a wide adds one, is not a ball faced, and is charged to the bowler', () => {
     const inn = currentInnings(bowl(start(), 'wide'));
     expect([inn.runs, inn.legal, inn.batters[0].balls, inn.bowlers[0].runs]).toEqual([1, 0, 0, 1]);

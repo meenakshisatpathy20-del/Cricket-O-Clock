@@ -29,8 +29,8 @@ export function pointsFor(bucket: Bucket, overRuns: number): number {
   return away === 0 ? 10 : away === 1 ? 3 : 0;
 }
 
-/** Legal balls until the next over starts and predictions for it lock. */
+/** Legal balls until the next over starts and predictions for it lock. An over that opened with a wide has begun, so six are left, not none. */
 export function ballsToLock(s: MatchState): number {
   const inn = currentInnings(s);
-  return s.result || inn.closed ? 0 : (6 - (inn.legal % 6)) % 6;
+  return s.result || inn.closed ? 0 : inn.overs.length * 6 - inn.legal;
 }

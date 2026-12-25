@@ -97,7 +97,7 @@ describe('predictions', () => {
       const next = nextOver(s);
       if (next.cycle === s.cycle) expect(openOver(s, next.innings, next.over)).toEqual(next);
       const lock = ballsToLock(s);
-      expect(lock >= 0 && lock <= 5).toBe(true);
+      expect(lock >= 0 && lock <= 6).toBe(true);
       expect(before.seq + 1).toBe(s.seq);
     });
   });

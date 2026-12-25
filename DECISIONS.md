@@ -61,6 +61,8 @@
 31. **The chat filter leaned on the AI more than we thought.** We wrote new insults and tried them with the AI off: the word rules caught 13 of 35. We added rules for insults that need no swear word, then wrote a third set to check honestly. It caught only 7 of 20, so we fixed those too. The lesson: word rules can't foresee new wording, which is why the AI check, the report button and the admin's removal all stay.
 32. **The day's AI allowance was gone in an hour.** One long visit could leave the next visitor with no fresh lines. A quarter is now open at once and the rest opens evenly through the day.
 
+33. **An opening wide confused the lock countdown.** After a wide as the first ball of an over, the card said the next over locks on the next ball, when six legal balls were left. A test that failed only sometimes on GitHub led us to it. The countdown now counts overs that have started, not only legal balls.
+
 **Ideas we turned down.** A 2x points bonus for a roaring stand would have broken the brief's 10, 3 and 0 scoring. A "captain's call" vote (spin or pace, pinch-hitter or anchor) would have needed made-up results, because our simulator has no such choices.
 
 ## Where AI helped
