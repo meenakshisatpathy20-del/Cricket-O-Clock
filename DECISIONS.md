@@ -63,6 +63,9 @@
 33. **An opening wide confused the lock countdown.** After a wide as the first ball of an over, the card said the next over locks on the next ball, when six legal balls were left. A test that failed only sometimes on GitHub led us to it. The countdown now counts overs that have started, not only legal balls.
 34. **A friend's challenge said "62 new balls".** For a returning visitor, it counted from the old saved copy of the match. It now starts counting once the page has caught up. Our phone check on the live site found it; on a fast local machine it had never shown.
 35. **Answers appeared off the screen.** On a phone, a typed question seemed to do nothing, because its answer landed below the fold. The page now moves to the answer. We found it by using the site as a visitor on a normal-sized phone; the automatic checks only asked whether the answer existed.
+36. **The first page had no score in it.** A visitor on a slow phone, or a search engine, saw "Connecting" until our code had loaded. The server now puts the current score in the page itself. It stays hidden for a fan matching their TV, or it would spoil the match.
+37. **A visitor's first tap was thrown away.** Tapping a range before joining opened the login box and forgot the choice. The choice is now kept and saved as soon as they join, unless that over has begun.
+38. **The prediction card was below the fold.** On a phone it now sits right under the score.
 
 **Ideas we turned down.** A 2x points bonus for a roaring stand would have broken the brief's 10, 3 and 0 scoring. A "captain's call" vote (spin or pace, pinch-hitter or anchor) would have needed made-up results, because our simulator has no such choices.
 

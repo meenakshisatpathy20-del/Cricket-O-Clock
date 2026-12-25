@@ -120,7 +120,7 @@ Built with Next.js, React, TypeScript, Fastify, plain WebSockets, Postgres and R
 
 ## What went wrong
 
-The full list of 35 is in [DECISIONS.md](DECISIONS.md). My favourites:
+The full list of 38 is in [DECISIONS.md](DECISIONS.md). My favourites:
 
 - **A player called Will.** "Who will win?" was refused, because the app thought we were asking about him.
 - **An overconfident forecast.** When it said 90%, teams won 71% of the time. It was fitted again on 5,000 simulated matches and is now tested against different ones.

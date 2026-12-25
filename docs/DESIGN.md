@@ -61,7 +61,7 @@ People who ask their phone for less motion get still pictures.
 1. **Opens the link.** The live match is the home page: no landing page, no sign-up wall.
    *If it can't connect:* the last saved score is shown and marked as saved.
 2. **Taps a run range for the next over.** Three big buttons.
-   *Not joined yet:* one tap plays as a guest, with no email needed.
+   *Not joined yet:* the choice is kept, one tap plays as a guest, and it is saved. No email needed.
    *No signal:* the choice waits on the phone, and the fan is told later whether it counted.
    *Too late:* "That over has started", and the next over opens.
 3. **The over ends.** A banner gives the points, and any new badge.
