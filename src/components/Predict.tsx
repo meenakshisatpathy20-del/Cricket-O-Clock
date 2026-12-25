@@ -73,7 +73,7 @@ export function Predict({ compact = false, matchId, state, view, delayed, glow, 
       )}
       {compact ? <div className="mt-1.5 min-h-10 text-[13px] leading-5">
         {error ? <p role="alert" className="font-bold text-danger">{error}</p> : <p className={queued || !session && chosen ? 'font-bold' : 'text-muted'} role={queued ? 'status' : undefined}>
-          {current ? <>Receipt: saved after ball #{current.savedAtSeq}, before the over.</> : queued ? <>Saved on this phone. Counts if it’s sent before the over begins.</> : !session && chosen ? <>You picked {chosen.replace('-', '–')}. Join and we’ll save it.</> : showVotes ? <>Fans and bots on over {v.over}: {BUCKETS.map((b) => `${b.replace('-', '–')} ${Math.round((v.votes[b] / total) * 100)}%`).join(', ')}</> : <>Right range 10 points, the one beside it 3.</>}</p>}
+          {current ? <>Receipt: saved after ball #{current.savedAtSeq}, before the over.</> : queued ? <>Saved on this phone. Counts if it’s sent before the over begins.</> : !session && chosen ? <>You picked {chosen.replace('-', '–')}. Join and we’ll save it.</> : showVotes && mine.length ? <>Fans and bots on over {v.over}: {BUCKETS.map((b) => `${b.replace('-', '–')} ${Math.round((v.votes[b] / total) * 100)}%`).join(', ')}</> : <>{!done && 'Guess all the runs in that over. '}Right range 10 points, the one beside it 3.</>}</p>}
         {done && <p role="status">{done.status === 'void' ? <>Over {done.over} was never bowled, so it was cancelled.</> : <>Over {done.over} went for {done.overRuns}: <b className={done.points === 10 ? 'text-four' : ''}>+{done.points} points</b>{done.lockedAtSeq && <span className="text-muted"> (locked at ball #{done.lockedAtSeq})</span>}</>}</p>}
       </div> : <>
       {error && <p role="alert" className="mt-2 text-[15px] font-bold text-danger">{error}</p>}
@@ -88,7 +88,7 @@ export function Predict({ compact = false, matchId, state, view, delayed, glow, 
           {done.status === 'void' ? <>Over {done.over} was never bowled, so your prediction was cancelled.</> : <>Over {done.over} went for <b>{done.overRuns}</b>. You said {done.bucket.replace('-', '–')}: <b className={done.points === 10 ? 'text-four' : ''}>+{done.points} points</b>.{done.lockedAtSeq && <span className="block text-sm text-muted">Fair play: saved after ball #{done.savedAtSeq}, locked at ball #{done.lockedAtSeq}.</span>}</>}
         </p>
       )}
-      {!session && !delayed && <p className="mt-2 text-sm text-muted">10 points for the right range, 3 for the one beside it. Points only, never money.</p>}</>}
+      {!session && !delayed && <p className="mt-2 text-sm text-muted">Guess all the runs in that over, extras included. 10 points for the right range, 3 for the one beside it. Points only, never money.</p>}</>}
     </section>
   );
 }

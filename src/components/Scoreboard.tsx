@@ -33,9 +33,9 @@ export function Scoreboard({ state, balls, stopped }: { state: MatchState; balls
       <div className="flex items-center justify-between px-3.5 pb-1.5 pt-2">
         <div className="min-w-0">
           <h1 className="flex items-center gap-[7px] text-sm font-bold"><Flag code={bat.flag} label={bat.name} />{bat.code}<span className="text-muted">v</span><Flag code={bowl.flag} label={bowl.name} /><span className="text-muted">{bowl.code}{state.innings === 2 && ` ${first.runs}/${first.wickets}`}</span></h1>
-          <p className="mb-1.5 mt-1 flex items-baseline gap-2.5"><strong className="text-[38px] font-extrabold leading-[1.1] tracking-tight" data-testid="score" aria-label={`${inn.runs} for ${inn.wickets}`}><Plates text={String(inn.runs)} />/<Plates text={String(inn.wickets)} /></strong><span className="text-[17px] font-bold">{toOvers(inn.legal)} ov</span></p>
+          <p className="mb-1.5 mt-1 flex items-baseline gap-2.5"><span className="sr-only">{bat.name} {inn.runs} for {inn.wickets}, </span><strong aria-hidden="true" className="text-[38px] font-extrabold leading-[1.1] tracking-tight" data-testid="score" aria-label={`${inn.runs} for ${inn.wickets}`}><Plates text={String(inn.runs)} />/<Plates text={String(inn.wickets)} /></strong><span className="text-[17px] font-bold">{toOvers(inn.legal)} ov</span></p>
           <p className="flex flex-wrap gap-x-3 text-sm">
-            {state.result ? <b>{state.result.text}</b> : need !== null ? <span>Need <b>{Math.max(0, need)}</b> off <b>{left}</b></span> : <span>1st innings</span>}
+            {state.result ? <b>{state.result.text}</b> : need !== null ? <span>{bat.code} need <b>{Math.max(0, need)}</b> off <b>{left}</b></span> : <span>{inn.closed ? 'Innings break' : `${bat.code} batting`}</span>}
             <span className="text-muted">CRR {runRate(inn.runs, inn.legal).toFixed(2)}</span>
             {need !== null && !state.result && left > 0 && <span className="text-muted">RRR {runRate(need, left).toFixed(2)}</span>}
           </p>
