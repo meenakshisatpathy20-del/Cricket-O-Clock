@@ -41,18 +41,19 @@ export const setWatched = (fn: () => boolean) => { watched = fn; };
 /** When the requests ran out, don't make fans wait for an AI line that isn't coming. */
 let spentUntil = 0;
 
-async function send(ball: Ball, text: string, source: 'ai' | 'reused') {
+async function send(ball: Ball, text: string, source: 'ai' | 'reused' | 'blocked') {
   await saveCommentary(ball.matchId, ball.seq, text, source);
   await publish('event', { type: 'commentary_update', matchId: ball.matchId, ballSeq: ball.seq, commentary: text, source });
 }
 /** An earlier AI line if one fits this ball. If not, the built-in line it already has stays. */
-async function fallBack(ball: Ball) {
-  const text = reuse(ball);
+async function fallBack(ball: Ball, blocked: boolean) {
+  const text = reuse(ball) ?? (blocked ? ball.commentary : null);
   if (!text) { count('commentary_failed'); return; }
-  await send(ball, text, 'reused');
+  // Fans see when the fact check stopped an AI line, not only a counter on the Proof page.
+  await send(ball, text, blocked ? 'blocked' : 'reused');
   count('commentary_reused');
 }
-const later = (ball: Ball) => void fallBack(ball).catch((err) => console.error('Reused line not saved:', err.message));
+const later = (ball: Ball, blocked = false) => void fallBack(ball, blocked).catch((err) => console.error('Reused line not saved:', err.message));
 
 export async function startCommentary() {
   await loadLines();
@@ -76,14 +77,14 @@ async function work(): Promise<void> {
   const batch = waiting.splice(0, 6);
   try {
     for (const { ball, text, problem } of await writeLines(batch)) {
-      if (problem) { count('commentary_rejected'); later(ball); continue; }
+      if (problem) { count('commentary_rejected'); later(ball, true); continue; }
       await send(ball, text, 'ai');
       remember(ball, text);
       count('commentary_ai');
     }
   } catch (err) {
     if (err instanceof LimitError) { spentUntil = Date.now() + 60_000; batch.push(...waiting.splice(0)); }
-    batch.forEach(later);
+    batch.forEach((b) => later(b));
   } finally {
     busy = false;
     if (waiting.length) void work();

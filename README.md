@@ -10,20 +10,20 @@ The match is simulated, runs all day and never ends. Countries are real, players
 
 ## Try it in two minutes
 
-1. Open the live link. The match is already on.
-2. Tap a range under **Runs in over…**, then **Play as a guest**. Wait for the over to finish and read your receipt.
-3. Tap **Pull the plug**. The connection is cut for 10 seconds, then you're told exactly what you missed.
-4. Tap **My seat**, choose a free seat, and watch the next ball from there.
-5. Tap **Play this ball yourself** and face the delivery the batter just faced. The match is then replayed from your shot.
-6. Turn on aeroplane mode. Predict, chat and ask a question, then come back. Tap the status at the top to see what is waiting to be sent.
-7. In **Ask**, try "Who is the top scorer?" and then "Who won the 1983 World Cup?"
-8. Open **/proof** ("Don't trust us. Test us.") and run the 50-fan test in your own browser.
+Open the live link and follow the **Judge walkthrough** at the top of the page:
+
+1. **Predict an over.** Tap a range, then **Play as a guest**. Wait for the over to finish and read your receipt.
+2. **Pull the plug.** The connection is cut for 10 seconds, then you're told exactly what you missed. Send a chat message while it's cut, and a green badge shows when the server accepts it.
+3. **Play this ball.** Face the delivery the batter just faced and see how much your shot would have swung the match.
+4. **See the proof.** Run the 50-fan test in your own browser.
+
+Two more: in **Ask**, tap "Who won the 1983 World Cup?" and see it refused. In **My seat**, take a seat and watch the next ball from there.
 
 ## What makes it different
 
 **Play this ball.** The batter gets out, so you face the same ball. Your timing decides the shot, then your browser rebuilds the match to that moment and plays it out 1,000 times with your shot and 1,000 times with the real one. You see how much your shot would have changed the match. It works because a match here is only a list of balls, so any moment can be rebuilt exactly. **If only…** does the same for any ball in the commentary.
 
-**Your seat in the stadium.** 336 free virtual seats. You watch the live match from your seat's angle, with the ball flying where the data says it went, beside the real fans who took seats near you. Two fans can never get the same seat, even on two servers.
+**Your seat in the stadium.** 336 free virtual seats. You watch the live match from your seat's angle, with the ball flying where the data says it went, beside the fans who took seats near you. Up to 20 bots fill a quiet ground. Each has "(bot)" in its name, gives its seat up to a real fan, stops chatting while people talk, and never appears in the prediction ranks. `BOTS=0` turns them off. Two fans can never get the same seat, even on two servers.
 
 **It keeps working without internet.** The scorecard, stadium, Play this ball, If only and Ask all run on the phone. Chat and predictions wait on the phone and are sent when you return. The server still decides: a prediction that arrives after its over began is refused, and you are told.
 

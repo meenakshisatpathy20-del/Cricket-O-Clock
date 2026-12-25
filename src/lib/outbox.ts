@@ -40,12 +40,13 @@ export const post = (i: Item) => (i.kind === 'chat'
   ? api(`/api/matches/${i.matchId}/chat`, { id: i.id, text: i.text })
   : api(`/api/matches/${i.matchId}/predictions`, { cycle: i.cycle, innings: i.innings, over: i.over, bucket: i.bucket }));
 
-/** Sends what is waiting, oldest first. Returns what to tell the fan, or '' if nothing was settled. */
-export async function flush(userId: string): Promise<string> {
-  if (sending) return '';
+export interface Flushed { said: string; accepted: number; refused: number }
+/** Sends what is waiting, oldest first. Returns what to tell the fan, and what the server decided. */
+export async function flush(userId: string): Promise<Flushed> {
+  if (sending) return { said: '', accepted: 0, refused: 0 };
   sending = true;
   const said: string[] = [];
-  let messages = 0;
+  let messages = 0, accepted = 0, refused = 0;
   try {
     for (const i of read().filter((x) => x.userId === userId)) {
       if (isExpired(i)) {
@@ -55,13 +56,14 @@ export async function flush(userId: string): Promise<string> {
       }
       try {
         await post(i);
-        discard(i.id);
+        discard(i.id); accepted++;
         if (i.kind === 'chat') messages++; else said.push(`Your prediction for over ${i.over} arrived in time.`);
       } catch (err) {
         const { status, code } = err as ApiError;
         // No connection, a busy server, too fast, or logged out: keep it and try again later.
         if (!status || status >= 500 || status === 429 || status === 401) break;
         discard(i.id);
+        if (code === 'duplicate') accepted++; else refused++;
         // "duplicate" means an earlier try did get through.
         if (i.kind === 'chat') said.push(`“${i.text.slice(0, 30)}” wasn’t sent: ${status === 422 ? 'our moderation blocked it' : (err as Error).message}.`);
         else said.push(code === 'duplicate' ? `Your prediction for over ${i.over} was already in.` : `Over ${i.over} began before you were back, so that prediction doesn’t count.`);
@@ -69,5 +71,5 @@ export async function flush(userId: string): Promise<string> {
     }
   } finally { sending = false; }
   if (messages) said.unshift(`Sent ${messages === 1 ? 'the message' : `${messages} messages`} you wrote offline.`);
-  return said.join(' ');
+  return { said: said.join(' '), accepted, refused };
 }

@@ -1,11 +1,13 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { Share2 } from 'lucide-react';
+import { track } from './Analytics.tsx';
 import { before, change, playOn, type Futures as Tally } from '../engine/ifonly.ts';
 import { currentInnings } from '../engine/rules.ts';
 import type { Outcome } from '../engine/simulator.ts';
 import type { Ball, MatchState } from '../shared/types.ts';
 import { TEAMS } from '../shared/teams.ts';
-import { ballName } from '../lib/format.ts';
+import { ballName, plural } from '../lib/format.ts';
 import { BackToLive } from './BackToLive.tsx';
 import { Dialog } from './Dialogs.tsx';
 
@@ -28,7 +30,7 @@ export function freeze(ball: Ball, balls: Ball[], maxOvers: number): Frozen | nu
 }
 
 /** Plays the match on from this ball, both ways, and shows how the chance of winning moves. */
-export function Futures({ frozen, choice, label }: { frozen: Frozen; choice: Outcome; label: string }) {
+export function Futures({ frozen, choice, label, tell }: { frozen: Frozen; choice: Outcome; label: string; tell?: string }) {
   const [[real, other], setBoth] = useState([NONE, NONE]);
   useEffect(() => {
     let done = 0, a = NONE, b = NONE, timer: ReturnType<typeof setTimeout>;
@@ -51,10 +53,21 @@ export function Futures({ frozen, choice, label }: { frozen: Frozen; choice: Out
         <div key={n} className="mt-2"><p className="flex justify-between font-bold"><span className={n === 2 ? 'font-hand text-lg' : ''}>{name}</span><span>{chance(f)}%</span></p>
           <div className="h-3 overflow-hidden rounded-full bg-raised"><div className="h-full transition-[width]" style={{ width: `${chance(f)}%`, background: `var(--series-${n})` }} /></div></div>
       ))}
+      {finished && <div className="card mt-3 flex items-center justify-between gap-3"><span className="font-bold">Win chance swing</span><b className={`whitespace-nowrap text-xl ${shift > 0 ? 'text-four' : shift < 0 ? 'text-danger' : ''}`}>{shift > 0 ? '+' : shift < 0 ? '−' : ''}{plural(Math.abs(shift), 'point')}</b></div>}
+      {finished && tell && <ShareShot text={`${tell} ${team.name}’s chance of winning: ${chance(real)}% → ${chance(other)}% (${shift > 0 ? '+' : shift < 0 ? '−' : ''}${plural(Math.abs(shift), 'point')}). Can you do better?`} />}
       <p className="mt-3 min-h-14 text-[15px]" aria-live="polite">{!finished ? <span className="text-muted">Playing futures…</span> : <><b>{Math.abs(shift) < 3 ? 'Barely a ripple.' : shift > 0 ? `That changes the match: ${shift} points of win chance gained.` : `That hurts: ${Math.abs(shift)} points of win chance lost.`}</b> {team.name} would average {Math.round(other.runs / other.played)} runs instead of {Math.round(real.runs / real.played)}.</>}</p>
       <p className="text-xs text-muted">Your browser rebuilt the match to this ball, then played it out {FUTURES.toLocaleString('en-IN')} times each way with the same luck. It’s our simulator’s estimate, good to about 3 points.</p>
     </div>
   );
+}
+
+function ShareShot({ text }: { text: string }) {
+  const [note, setNote] = useState('');
+  async function copy() {
+    const all = `${text} ${location.origin}`;
+    try { await navigator.clipboard.writeText(all); setNote('Copied. Paste it anywhere.'); track('share_shot'); } catch { setNote(`Copy this: ${all}`); }
+  }
+  return <div className="mt-2"><button className="chip" onClick={copy}><Share2 size={18} aria-hidden />Share my shot</button><p role="status" className="break-words text-sm font-bold">{note}</p></div>;
 }
 
 export function IfOnly({ ball, balls, state, onClose }: { ball: Ball | null; balls: Ball[]; state: MatchState | null; onClose: () => void }) {

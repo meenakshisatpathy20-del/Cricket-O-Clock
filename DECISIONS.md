@@ -52,6 +52,8 @@
 22. **Our first line library was bad.** We asked a model for hundreds of reusable lines. Many were flat, some were wrong ("crossing the ropes for one") and one said "Silence erupts". We threw it away, wrote a better set with AI help and read it through. `library.test.ts` now checks every line against 300 simulated matches. It also found that the word "will" was taken for a player called Will.
 23. **Ask lost its AI wording with a TV delay.** The server now rebuilds the match up to the ball the fan has seen and answers from that, so nothing later can leak.
 24. **The server's address changed during set-up on AWS.** The fixed address arrives just after start-up and would have cut off a download. The start-up script now waits for it.
+25. **An empty ground looked broken to a lone visitor.** We added background fans, but fake people passed off as real would be dishonest, and bots playing all day would fill the ranks for good. So each one is labelled "(bot)" and kept out of the ranks. Their old predictions are cleared after two matches, or they would have added millions of rows by the end of January.
+26. **Good work was hidden.** Pull the plug and Match my TV sat halfway down one tab, so nobody could cut the connection while in Chat. Both are now at the top of every tab. Moving them also showed that "Reconnecting" pushed the account button off a small phone, which our check had missed because it only looked while online.
 
 ## Where AI helped
 

@@ -9,6 +9,7 @@ import { api, ApiError, useSession } from '../lib/api.ts';
 import type { View } from '../lib/feed.ts';
 import { plural } from '../lib/format.ts';
 import { discard, isExpired, type Item, keep, post, sendAgain, useOutbox } from '../lib/outbox.ts';
+import { Checked } from './Feed.tsx';
 import { Shirt } from './Shirt.tsx';
 import { Invite } from './Invite.tsx';
 import { track } from './Analytics.tsx';
@@ -67,8 +68,9 @@ export function Chat({ matchId, messages, live, onLogin }: { matchId: string; me
   );
 }
 
-interface Answer { answer: string; answered: boolean; evidence: string[]; source: 'ai' | 'facts' | 'phone' }
-const QUESTIONS = ['Who is the top scorer?', 'Who is winning?', 'Who has the most wickets?', 'What happened in the last over?', 'How many sixes?', 'Who won the 1983 World Cup?'];
+interface Answer { answer: string; answered: boolean; evidence: string[]; source: 'ai' | 'facts' | 'phone'; blocked?: boolean }
+/** The second one is a trick: it has a real answer, but not in this match, so we must refuse it. */
+const QUESTIONS = ['Who is winning?', 'Who won the 1983 World Cup?', 'Who is the top scorer?', 'Who has the most wickets?', 'What happened in the last over?', 'How many sixes?'];
 
 export function Ask({ matchId, view, delayed }: { matchId: string; view: View; delayed: boolean }) {
   const [q, setQ] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState(''), [listening, setListening] = useState(false), [canListen, setCanListen] = useState(false);
@@ -113,6 +115,7 @@ export function Ask({ matchId, view, delayed }: { matchId: string; view: View; d
         {busy && <div className="card"><div className="bone mb-2 h-4 w-1/2" /><div className="bone h-6" /></div>}
         {log.map((x, i) => (
           <article key={`${log.length - i}-${x.q}`} className="card"><p className="text-sm text-muted">{x.q}</p><p className={`my-1 font-extrabold ${i ? '' : 'text-lg'}`}>{x.a.answer}</p>
+            {x.a.blocked ? <Checked bad>AI answer blocked by our fact check, scorebook used</Checked> : <Checked>{x.a.answered ? 'Verified by scorebook' : 'Refused: not in this match’s scorebook'}</Checked>}
             {x.a.evidence.length > 0 && <details className="text-sm text-muted"><summary className="flex min-h-11 cursor-pointer items-center">{x.a.source === 'ai' ? 'Worded by AI, checked against these facts' : x.a.source === 'phone' ? 'Worked out on your phone, up to the last ball you have' : 'Straight from the scorebook'}</summary><ul className="list-disc pl-5">{x.a.evidence.map((e) => <li key={e}>{e}</li>)}</ul></details>}
           </article>
         ))}
@@ -126,9 +129,9 @@ function StandBattle({ stands, mine }: { stands: StandRow[]; mine: string }) {
   const most = Math.max(1, ...stands.map((s) => s.points));
   return (
     <section className="card mt-3" aria-labelledby="stand-title"><h2 id="stand-title">Battle of the stands</h2>
-      <p className="text-[15px] text-muted">Everyone in your stand scores together. It starts again every match.</p>
+      <p className="text-[15px] text-muted">Everyone in your stand scores together. It starts again every match. Bots fill in until more fans arrive, and never appear in the ranks above.</p>
       {stands.length === 0 ? <p className="mt-2">No stand has a fan yet. Take a seat on the Live tab and start one.</p> : <ol className="mt-3 grid gap-2.5">{stands.slice(0, 5).concat(stands.slice(5).filter((s) => s.stand === mine[0])).map((s) => (
-        <li key={s.stand}><p className="flex justify-between"><span><b>Stand {s.stand}</b>{s.stand === mine[0] ? ' (yours)' : ''} <span className="text-sm text-muted">{plural(s.fans, 'fan')}</span></span><b>{s.points}</b></p><div className="h-2.5 overflow-hidden rounded-full bg-raised"><div className="h-full rounded-full transition-[width]" style={{ width: `${(s.points / most) * 100}%`, background: s.stand === mine[0] ? 'var(--six)' : 'var(--series-1)' }} /></div></li>
+        <li key={s.stand}><p className="flex justify-between"><span><b>Stand {s.stand}</b>{s.stand === mine[0] ? ' (yours)' : ''} <span className="text-sm text-muted">{plural(s.fans, 'fan')}{s.bots > 0 && `, ${s.bots === s.fans ? 'all' : s.bots} ${s.bots === 1 ? 'bot' : 'bots'}`}</span></span><b>{s.points}</b></p><div className="h-2.5 overflow-hidden rounded-full bg-raised"><div className="h-full rounded-full transition-[width]" style={{ width: `${(s.points / most) * 100}%`, background: s.stand === mine[0] ? 'var(--six)' : 'var(--series-1)' }} /></div></li>
       ))}</ol>}
       {mine && <Invite stand={mine[0]} />}
     </section>

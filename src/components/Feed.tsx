@@ -20,6 +20,11 @@ function milestones(balls: Ball[]): Map<number, string> {
   return found;
 }
 
+/** Small label that says how a line was checked. */
+export function Checked({ bad = false, children }: { bad?: boolean; children: React.ReactNode }) {
+  return <span className={`mt-1 inline-block rounded-full border px-2 py-0.5 text-xs font-bold ${bad ? 'border-danger text-danger' : 'border-control text-muted'}`}>{bad ? '✕' : '✓'} {children}</span>;
+}
+
 export function Feed({ balls, summaries, cycle, onReplay, onIfOnly }: { balls: Ball[]; summaries: InningsSummary[]; cycle: number; onReplay: (b: Ball) => void; onIfOnly: (b: Ball) => void }) {
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>('All');
   const [only, setOnly] = useState<{ title: string; seqs: number[] } | null>(null);
@@ -45,7 +50,7 @@ export function Feed({ balls, summaries, cycle, onReplay, onIfOnly }: { balls: B
             <li key={b.seq} className={kind(b)}>
               <button onClick={() => onReplay(b)} title="Watch the sketch again">
                 <span className="text-[15px] text-muted">{ballName(b)}</span><span className={`ball justify-self-start ${kind(b)}`}>{mark(b)}</span>
-                <span><p>{b.commentary}</p>{special.has(b.seq) && <span className="text-sm font-bold text-six">★ {special.get(b.seq)}</span>}{b.commentarySource && b.commentarySource !== 'template' && <span className="text-xs text-muted">{b.commentarySource === 'ai' ? 'AI, fact-checked' : 'Earlier AI line, fitted to this ball and fact-checked'}</span>}</span>
+                <span><p>{b.commentary}</p>{special.has(b.seq) && <span className="text-sm font-bold text-six">★ {special.get(b.seq)}</span>}{b.commentarySource && b.commentarySource !== 'template' && <span className="block">{b.commentarySource === 'blocked' ? <Checked bad>AI line blocked, safe line used</Checked> : <Checked>{b.commentarySource === 'ai' ? 'Verified by scorebook' : 'Verified · AI library'}</Checked>}</span>}</span>
               </button>
               <button className="if-only" onClick={() => onIfOnly(b)} aria-label={`If only: change ball ${ballName(b)}`}>If only…</button>
             </li>

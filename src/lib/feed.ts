@@ -27,12 +27,14 @@ export interface View {
   savedAt: number | null;
   stands: StandRow[];
   playerVotes: { cycle: number; votes: Record<string, number> } | null;
+  /** While the plug is pulled: when it goes back in. */
+  plugBack: number | null;
   /** How the last reconnect went: balls caught up, and the time from starting to connect until live again. */
   caughtUp: { balls: number; ms: number } | null;
 }
 interface Welcome { type: 'welcome'; now: number; streamId: string; lastSeq: number; replaying: number; reset: boolean; truncated: boolean }
 
-const EMPTY: View = { status: 'loading', state: null, balls: [], fresh: 0, summaries: [], results: [], board: null, chat: null, seats: [], votes: null, settled: null, missed: null, savedAt: null, stands: [], playerVotes: null, caughtUp: null };
+const EMPTY: View = { status: 'loading', state: null, balls: [], fresh: 0, summaries: [], results: [], board: null, chat: null, seats: [], votes: null, settled: null, missed: null, savedAt: null, stands: [], playerVotes: null, plugBack: null, caughtUp: null };
 
 export class MatchFeed {
   view: View = EMPTY;
@@ -162,8 +164,9 @@ export class MatchFeed {
   unplug(seconds: number) {
     if (this.unplugged) return;
     this.unplugged = true;
+    this.set({ plugBack: Date.now() + seconds * 1000 });
     this.lost();
-    setTimeout(() => { this.unplugged = false; this.attempts = 0; void this.connect(); }, seconds * 1000);
+    setTimeout(() => { this.unplugged = false; this.set({ plugBack: null }); this.attempts = 0; void this.connect(); }, seconds * 1000);
   }
 
   // ---------- messages ----------
@@ -213,7 +216,7 @@ export class MatchFeed {
       } else if (e.type === 'chat') { if (!v.chat?.some((m) => m.id === e.id)) v.chat = [...(v.chat ?? []), e].slice(-100);
       } else if (e.type === 'chat_hidden') { v.chat = v.chat?.filter((m) => m.id !== e.id) ?? null;
       } else if (e.type === 'leaderboard') { v.board = e.leaderboard; v.stands = e.stands; v.settled = e.settled;
-      } else if (e.type === 'seat') v.seats = [...v.seats.filter((s) => s.seat !== e.seat && s.userId !== e.userId), { seat: e.seat, userId: e.userId, name: e.name }];
+      } else if (e.type === 'seat') v.seats = [...v.seats.filter((s) => s.seat !== e.seat && s.userId !== e.userId), { seat: e.seat, userId: e.userId, name: e.name, bot: e.bot }];
       else if (e.type === 'votes') v.votes = e;
       else if (e.type === 'player_votes') v.playerVotes = e;
       else if (e.type === 'innings_summary') v.summaries = [e, ...v.summaries.filter((s) => s.innings !== e.innings || s.cycle !== e.cycle)].slice(0, 2);

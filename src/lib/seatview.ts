@@ -114,7 +114,7 @@ export class SeatView {
     const [x, y, m] = this.see(spot(t));
     this.dotAt(x, y, Math.max(3, 0.8 * m), '#d92638', ink, 1);
   }
-  /** Real fans sitting in the same stand, seen from behind. Empty places stay empty. */
+  /** Fans, and marked bots, sitting in the same stand, seen from behind. Empty places stay empty. */
   private neighbours(cheer: number, ink: string, paper: string) {
     const { g, width: W } = this;
     this.friends.slice(0, 4).forEach((name, i, all) => {
@@ -123,7 +123,7 @@ export class SeatView {
       if (cheer) for (const s of [-1, 1]) { g.beginPath(); g.moveTo(x + s * 22, y + 16); g.lineTo(x + s * 32, y - 18); g.lineWidth = 7; g.lineCap = 'round'; g.strokeStyle = ink; g.stroke(); g.lineWidth = 4; g.strokeStyle = '#b97a4e'; g.stroke(); }
       this.dotAt(x, y - 4, 13, '#2b1d16', ink, 1.8);
       g.font = '700 12px "Plus Jakarta Sans", sans-serif'; g.textAlign = 'center';
-      const label = name.length > 11 ? `${name.slice(0, 10)}…` : name, w = g.measureText(label).width + 10;
+      const label = name.length > 14 ? `${name.slice(0, 13)}…` : name, w = g.measureText(label).width + 10;
       g.fillStyle = paper; g.fillRect(x - w / 2, HEIGHT - 17, w, 17); g.fillStyle = ink; g.fillText(label, x, HEIGHT - 5);
     });
   }

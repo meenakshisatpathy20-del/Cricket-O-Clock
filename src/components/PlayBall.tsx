@@ -16,6 +16,8 @@ const RUN_UP = 1100, W = 320, H = 250, HIT_Y = 196;
 const SAID: Partial<Record<Outcome, string>> = { '6': 'SIX!', '4': 'FOUR!', '1': 'One run', '0': 'Dot ball', wicket: 'BOWLED!' };
 const LABEL: Partial<Record<Outcome, string>> = { '6': 'If you’d hit that six', '4': 'If you’d hit that four', '1': 'If you’d taken that single', '0': 'If you’d played that dot', wicket: 'If you’d been bowled' };
 
+const TOLD: Partial<Record<Outcome, string>> = { '6': 'and hit a SIX.', '4': 'and hit a FOUR.', '1': 'and took a single.', '0': 'and survived a dot ball.', wicket: 'and was bowled!' };
+
 export function PlayBall({ ball, balls, state, onClose }: { ball: Ball | null; balls: Ball[]; state: MatchState | null; onClose: () => void }) {
   const [frozen, setFrozen] = useState<Frozen | null>(null), [phase, setPhase] = useState<'ready' | 'bowling' | 'done'>('ready'), [shot, setShot] = useState<{ outcome: Outcome; error: number | null } | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null), arrives = useRef(0), travel = useRef(800), frame = useRef(0);
@@ -86,7 +88,7 @@ export function PlayBall({ ball, balls, state, onClose }: { ball: Ball | null; b
         {/* One button in one place, so a keyboard player never loses it. */}
         <button className="btn mt-3 w-full !min-h-14 !text-lg" onPointerDown={(e) => { if (phase === 'bowling') hit(e.nativeEvent); }} onClick={(e) => { if (phase !== 'bowling') { if (performance.now() - arrives.current > 500 || !shot) bowl(); } else if (e.detail === 0) hit(e.nativeEvent); }}>{phase === 'bowling' ? 'HIT!' : shot ? 'Face it again' : 'I’m ready, bowl!'}</button>
         <p className="mt-2 min-h-12 text-[15px]" aria-live="polite">{!shot ? 'Hit when the ball fills the ring. Perfect timing is six, then four, one, dot. Miss and you’re bowled.' : <><b>{shot.error === null ? 'No shot!' : Math.abs(shot.error) < 8 ? 'Perfect timing.' : `${plural(Math.round(Math.abs(shot.error)), 'millisecond')} ${shot.error < 0 ? 'early' : 'late'}.`}</b> {real.batter} {did}.</>}</p>
-        {shot && <Futures key={`${shot.outcome}${shot.error}`} frozen={frozen} choice={shot.outcome} label={LABEL[shot.outcome]!} />}
+        {shot && <Futures key={`${shot.outcome}${shot.error}`} frozen={frozen} choice={shot.outcome} label={LABEL[shot.outcome]!} tell={`Cricket O’Clock: I faced ${real.bowler} ${TOLD[shot.outcome]}`} />}
         <p className="mt-2 text-xs text-muted">Just for fun: it never changes the real score or the leaderboard.</p>
       </>}
     </Dialog>

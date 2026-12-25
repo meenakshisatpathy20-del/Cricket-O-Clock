@@ -65,6 +65,26 @@ beforeAll(async () => {
 });
 afterAll(async () => { servers.forEach((s) => s.kill('SIGKILL')); fakeAi.close(); if (logs.length) console.log('Server messages:', logs.join('').slice(0, 1500)); });
 
+describe('background fans', () => {
+  it('are marked, give up their seats, stay out of the ranks and cannot be logged in to', async () => {
+    const seats = async () => (await call(A, '/api/matches/demo/seats')).body.seats as { seat: string; name: string; bot: boolean }[];
+    const bots = (await seats()).filter((s) => s.bot);
+    expect(bots.length).toBeGreaterThanOrEqual(15);
+    expect(bots.every((s) => s.name.endsWith('(bot)'))).toBe(true);
+    expect((await seats()).filter((s) => s.name.endsWith('(bot)')).length).toBe(bots.length);
+    const fan = await newFan(A), other = await newFan(B), seat = bots[0].seat;
+    expect((await call(A, '/api/matches/demo/seats', { token: fan.token, body: { seat } })).status).toBeLessThan(300);
+    expect((await seats()).find((s) => s.seat === seat)).toMatchObject({ bot: false });
+    // A real fan's seat is still theirs.
+    expect((await call(B, '/api/matches/demo/seats', { token: other.token, body: { seat } })).status).toBe(409);
+    const { leaderboard, stands } = (await call(A, '/api/matches/demo/leaderboard')).body;
+    expect(JSON.stringify(leaderboard)).not.toContain('(bot)');
+    expect(stands.reduce((n: number, s: { bots: number }) => n + s.bots, 0)).toBeGreaterThan(0);
+    expect((await call(A, '/api/auth/login', { body: { email: 'bot-1@bots.invalid', password: 'password' } })).status).toBe(401);
+    expect((await call(A, '/api/auth/signup', { body: { email: 'bot-1@bots.invalid', password: 'password', name: 'Asha' } })).status).toBe(409);
+  });
+});
+
 describe('M1 accounts and roles', () => {
   it('health is exactly {status: ok}', async () => expect((await call(A, '/api/health')).body).toEqual({ status: 'ok' }));
   it('signs up and logs in, on either server', async () => {
@@ -301,7 +321,7 @@ describe('Coming back from offline', () => {
     // Six runs: 6-10 was right (10), 0-5 and 11+ were one away (3 each).
     expect(e.settled.runs).toBe(6);
     const of = (list: any[], s: string) => list.find((x) => x.stand === s);
-    for (const list of [e.stands, (await call(B, '/api/matches/practice/leaderboard')).body.stands]) { expect(of(list, 'K')).toEqual({ stand: 'K', points: 13, fans: 2 }); expect(of(list, 'L')).toEqual({ stand: 'L', points: 3, fans: 1 }); }
+    for (const list of [e.stands, (await call(B, '/api/matches/practice/leaderboard')).body.stands]) { expect(of(list, 'K')).toEqual({ stand: 'K', points: 13, fans: 2, bots: 0 }); expect(of(list, 'L')).toEqual({ stand: 'L', points: 3, fans: 1, bots: 0 }); }
   });
 });
 describe('Expired logins', () => {
@@ -447,6 +467,10 @@ describe('M6 AI', () => {
     expect(all.some((b) => b.commentarySource === 'ai')).toBe(true);
     expect(all.some((b) => /\b99 in style/.test(b.commentary ?? ''))).toBe(false);
     expect((await call(A, '/api/proof')).body.counters.commentary_rejected).toBeGreaterThan(0);
+    // A line that failed the check never reaches fans: a safe one is there instead, and it says so.
+    const blocked = all.filter((b) => b.commentarySource === 'blocked');
+    expect(blocked.length).toBeGreaterThan(0);
+    expect(blocked.every((b) => b.commentary && !b.commentary.includes('99 in style'))).toBe(true);
   });
   it('gives a refused line an earlier AI line, about the new ball', async () => {
     const get = async () => ((await call(B, '/api/matches/demo/balls?since=0')).body.balls as Ball[]).filter((b) => b.commentarySource === 'reused');

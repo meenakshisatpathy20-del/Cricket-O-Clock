@@ -1,14 +1,32 @@
 'use client';
-// Match my TV, Radio mode, wicket alerts and "pull the plug".
+// The bar with Match my TV and "pull the plug", then Radio mode and wicket alerts.
 import { useEffect, useRef, useState } from 'react';
 import { Bell, PlugZap, Radio, Tv } from 'lucide-react';
 import type { MatchFeed, View } from '../lib/feed.ts';
 import { api } from '../lib/api.ts';
-import { Dialog } from './Dialogs.tsx';
+import type { Flushed } from '../lib/outbox.ts';
 import { track } from './Analytics.tsx';
 
-export function Extras({ feed, view, delay, setDelay }: { feed: MatchFeed; view: View; delay: number; setDelay: (s: number) => void }) {
-  const [tv, setTv] = useState(false), [note, setNote] = useState('');
+/** Always in reach, on every tab: the two things that are hard to try by accident. */
+export function TopBar({ feed, view, delay, setDelay, waiting, sent }: { feed: MatchFeed; view: View; delay: number; setDelay: (s: number) => void; waiting: number; sent: Flushed | null }) {
+  const [now, setNow] = useState(0), back = view.plugBack, left = back ? Math.max(0, Math.ceil((back - Math.max(now, back - 10_000)) / 1000)) : 0;
+  useEffect(() => { if (!back) return; setNow(Date.now()); const t = setInterval(() => setNow(Date.now()), 250); return () => clearInterval(t); }, [back]);
+  const badge = 'inline-flex min-h-7 items-center rounded-full border px-2.5 text-[13px] font-bold';
+  return (
+    <div className="px-3.5 pb-2">
+      <div className="flex items-center gap-2.5" role="group" aria-label="Connection and TV delay">
+        <label className="flex min-w-0 flex-1 items-center gap-2 text-sm font-bold"><Tv size={18} aria-hidden className="flex-none max-[480px]:hidden" /><span className="min-[481px]:whitespace-nowrap max-[480px]:w-12 leading-tight">Match my TV</span>
+          <input type="range" min={0} max={90} step={5} value={delay} onChange={(e) => setDelay(Number(e.target.value))} onPointerUp={() => track('tv_sync')} className="h-11 w-0 min-w-0 max-w-72 flex-1 accent-[var(--six)]" aria-valuetext={delay ? `${delay} seconds behind` : 'Live'} /><span className="w-7 text-right" aria-hidden>{delay ? `${delay}s` : 'Off'}</span></label>
+        <button className="chip flex-none !px-2.5" onClick={() => feed.unplug(10)} disabled={view.status !== 'live'}><PlugZap size={18} aria-hidden />{left ? `Back in ${left}s` : 'Pull the plug'}</button>
+      </div>
+      {delay > 0 && <p className="pb-1 text-[13px] text-muted">Score, chat, ranks and Ask are held back {delay}s to match your stream. Wicket alerts still arrive live.</p>}
+      <p role="status" className="flex flex-wrap gap-2">{waiting > 0 && <span className={`${badge} border-control`}>{waiting} waiting to send</span>}{sent && sent.accepted > 0 && <span className={`${badge} border-four text-four`}>✓ {sent.accepted} accepted by the server</span>}{sent && sent.refused > 0 && <span className={`${badge} border-danger text-danger`}>✕ {sent.refused} refused by the server</span>}</p>
+    </div>
+  );
+}
+
+export function Extras({ feed, view }: { feed: MatchFeed; view: View }) {
+  const [note, setNote] = useState('');
   const [radio, setRadio] = useState(false);
   useRadio(view, radio);
   const alerts = useAlerts(feed.matchId, setNote);
@@ -23,21 +41,10 @@ export function Extras({ feed, view, delay, setDelay }: { feed: MatchFeed; view:
   return (
     <div className="px-3.5 pt-3">
       <div className="scroller min-[900px]:flex-wrap" role="group" aria-label="Match options">
-        <button className="chip" aria-pressed={delay > 0} onClick={() => setTv(true)}><Tv size={18} aria-hidden />{delay ? `${delay}s behind, no spoilers` : 'Match my TV'}</button>
         <button className="chip" aria-pressed={radio} onClick={toggleRadio}><Radio size={18} aria-hidden />Radio</button>
         <button className="chip" aria-pressed={alerts.on} onClick={alerts.toggle}><Bell size={18} aria-hidden />Wicket alerts</button>
-        <button className="chip" onClick={() => feed.unplug(10)} disabled={view.status !== 'live'}><PlugZap size={18} aria-hidden />Pull the plug</button>
       </div>
       <p role="status" className="text-sm font-bold">{note && <span className="mt-2 block">{note}</span>}</p>
-      <Dialog open={tv} title="Match my TV" onClose={() => setTv(false)}>
-        <p>Streams run behind live, so scores can spoil the big moment. Hold everything here back until your TV catches up.</p>
-        <p className="mt-4 text-center font-hand text-4xl">{delay ? `${delay} seconds` : 'Live'}</p>
-        <input type="range" min={0} max={90} step={5} value={delay} onChange={(e) => { setDelay(Number(e.target.value)); track('tv_sync'); }} className="mt-2 h-11 w-full accent-[var(--six)]" aria-label="Seconds to hold back" />
-        <div className="flex justify-between text-sm text-muted"><span>Live</span><span>90s</span></div>
-        <p className="mt-3 text-sm text-muted">Tip: if a wicket shows here first, add more. chat, Ranks and Ask are held back too.</p>
-        <p className="mt-2 text-sm font-bold">{alerts.on ? 'Your wicket alerts are on, and they arrive live. Turn them off to avoid spoilers.' : 'Wicket alerts always arrive live, so keep them off while you match your TV.'}</p>
-        <button className="btn mt-4 w-full" onClick={() => setTv(false)}>Done</button>
-      </Dialog>
     </div>
   );
 }

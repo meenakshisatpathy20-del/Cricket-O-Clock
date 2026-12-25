@@ -49,7 +49,7 @@ export function Predict({ matchId, state, view, delayed, onLogin }: { matchId: s
   return (
     <section className="card" aria-labelledby="predict-title">
       <div className="flex items-center justify-between gap-2">
-        <h2 id="predict-title">Runs in over {over.over}{over.cycle !== state.cycle ? ' of the next match' : over.innings !== state.innings ? ' of the chase' : ''}?</h2>
+        <h2 id="predict-title" tabIndex={-1}>Runs in over {over.over}{over.cycle !== state.cycle ? ' of the next match' : over.innings !== state.innings ? ' of the chase' : ''}?</h2>
         <span className="whitespace-nowrap border-b-[3px] border-six pb-0.5 text-sm font-bold">{current ? 'Locked in' : queued ? 'Waiting to send' : left ? `Locks in ${plural(left, 'ball')}` : 'Locks next ball'}</span>
       </div>
       {delayed ? <p className="mt-3 text-muted">Predictions use the live match, so they are off while your feed is held back for TV.</p> : (
@@ -65,7 +65,7 @@ export function Predict({ matchId, state, view, delayed, onLogin }: { matchId: s
       {queued && !current && <p className="mt-2 text-sm font-bold" role="status">Saved on this phone. We’ll send it when you’re back. It counts if it arrives before the over begins.</p>}
       {current && <p className="mt-2 text-sm text-muted">Receipt: saved after ball #{current.savedAtSeq}, before the over began.</p>}
       {showVotes && (
-        <div className="mt-3 text-sm"><p className="text-muted">Over {v.over} is on ({plural(running!.runs, 'run')} so far). Fans said:</p>
+        <div className="mt-3 text-sm"><p className="text-muted">Over {v.over} is on ({plural(running!.runs, 'run')} so far). Fans and bots said:</p>
           <p className="mt-0.5 flex gap-4 font-bold">{BUCKETS.map((b) => <span key={b}>{b.replace('-', '–')}: {Math.round((v.votes[b] / total) * 100)}%</span>)}</p></div>
       )}
       {done && (

@@ -1,28 +1,26 @@
 'use client';
-// Three things to try in the first minute, for someone who has just opened the link.
+// Four things to try in two minutes, for a judge or anyone else who has just opened the link.
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { X } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 import { track } from './Analytics.tsx';
 
 const KEY = 'coc:tour';
-export function useTour() {
-  const [open, setOpen] = useState(false);
-  useEffect(() => { try { setOpen(localStorage.getItem(KEY) !== 'done'); } catch { setOpen(true); } }, []);
-  const show = (on: boolean) => { setOpen(on); try { if (on) localStorage.removeItem(KEY); else localStorage.setItem(KEY, 'done'); } catch { /* shows again next time */ } };
-  return { open, show };
-}
-
-export function Tour({ canPlay, canCut, onPlay, onCut, onClose }: { canPlay: boolean; canCut: boolean; onPlay: () => void; onCut: () => void; onClose: () => void }) {
-  const box = 'grid min-h-[68px] content-center rounded-xl border border-control bg-raised px-1.5 py-2 text-center text-sm font-bold leading-tight disabled:opacity-55', sub = 'mt-0.5 block text-xs font-normal text-muted';
-  const go = (what: string, fn: () => void) => () => { track('tour', { step: what }); fn(); };
+export function Tour({ canPlay, canCut, onPredict, onPlay, onCut }: { canPlay: boolean; canCut: boolean; onPredict: () => void; onPlay: () => void; onCut: () => void }) {
+  const [open, setOpen] = useState(true), [done, setDone] = useState<string[]>([]);
+  useEffect(() => { try { setOpen(localStorage.getItem(KEY) !== 'done'); } catch { /* starts open */ } }, []);
+  const toggle = () => { setOpen(!open); try { if (open) localStorage.setItem(KEY, 'done'); else localStorage.removeItem(KEY); } catch { /* opens again next time */ } };
+  const box = 'grid min-h-[60px] content-center rounded-xl border border-control bg-raised px-1 py-1.5 text-center text-[13px] font-bold leading-tight disabled:opacity-55';
+  const go = (what: string, fn: () => void) => () => { track('tour', { step: what }); setDone((d) => [...d, what]); fn(); };
+  const name = (n: number, what: string, text: string) => <><span className="text-xs text-muted">{done.includes(what) ? <>✓<span className="sr-only"> done</span></> : n}</span>{text}</>;
   return (
-    <section className="px-3.5 pb-3 pt-2" aria-labelledby="tour-title">
-      <div className="flex items-center justify-between"><h2 id="tour-title" className="!text-base">New here? Try these three</h2><button className="-mr-2 grid size-11 place-items-center" onClick={onClose} aria-label="Hide the tour"><X size={18} aria-hidden /></button></div>
-      <div className="grid grid-cols-3 gap-2">
-        <button className={box} disabled={!canPlay} onClick={go('play', onPlay)}><span>Play this ball<span className={sub}>You bat</span></span></button>
-        <button className={box} disabled={!canCut} onClick={go('plug', onCut)}><span>Pull the plug<span className={sub}>It catches up</span></span></button>
-        <Link className={box} href="/proof" onClick={go('proof', () => {})}><span>See the proof<span className={sub}>Test our claims</span></span></Link>
+    <section className="px-3.5 pb-2" aria-labelledby="tour-title">
+      <h2 id="tour-title" className="!text-[15px]"><button className="flex min-h-11 w-full items-center justify-between gap-2 text-left" aria-expanded={open} aria-controls="tour-steps" onClick={toggle}>Judge walkthrough: 4 things, 2 minutes<ChevronDown size={18} aria-hidden className={open ? 'rotate-180' : ''} /></button></h2>
+      <div id="tour-steps" hidden={!open} className={open ? 'grid grid-cols-4 gap-1.5' : ''}>
+        <button className={box} onClick={go('predict', onPredict)}>{name(1, 'predict', 'Predict an over')}</button>
+        <button className={box} disabled={!canCut} onClick={go('plug', onCut)}>{name(2, 'plug', 'Pull the plug')}</button>
+        <button className={box} disabled={!canPlay} onClick={go('play', onPlay)}>{name(3, 'play', 'Play this ball')}</button>
+        <Link className={box} href="/proof" onClick={go('proof', () => {})}>{name(4, 'proof', 'See the proof')}</Link>
       </div>
     </section>
   );
