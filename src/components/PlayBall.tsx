@@ -16,12 +16,15 @@ const RUN_UP = 1100, W = 320, H = 250, HIT_Y = 196;
 const SAID: Partial<Record<Outcome, string>> = { '6': 'SIX!', '4': 'FOUR!', '1': 'One run', '0': 'Dot ball', wicket: 'BOWLED!' };
 const LABEL: Partial<Record<Outcome, string>> = { '6': 'If you’d hit that six', '4': 'If you’d hit that four', '1': 'If you’d taken that single', '0': 'If you’d played that dot', wicket: 'If you’d been bowled' };
 
-const TOLD: Partial<Record<Outcome, string>> = { '6': 'and hit a SIX.', '4': 'and hit a FOUR.', '1': 'and took a single.', '0': 'and survived a dot ball.', wicket: 'and was bowled!' };
+const TOLD: Partial<Record<Outcome, string>> = { '6': 'hit a SIX!', '4': 'hit a FOUR!', '1': 'took a single.', '0': 'survived a dot ball.', wicket: 'got bowled!' };
 
-export function PlayBall({ ball, balls, state, onClose }: { ball: Ball | null; balls: Ball[]; state: MatchState | null; onClose: () => void }) {
+/** A ball shared by a friend, with the balls before it and the shot to beat. */
+export interface Challenge { balls: Ball[]; maxOvers: number; shot: Outcome }
+
+export function PlayBall({ ball, balls, state, challenge, onClose }: { ball: Ball | null; balls: Ball[]; state: MatchState | null; challenge: Challenge | null; onClose: () => void }) {
   const [frozen, setFrozen] = useState<Frozen | null>(null), [phase, setPhase] = useState<'ready' | 'bowling' | 'done'>('ready'), [shot, setShot] = useState<{ outcome: Outcome; error: number | null } | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null), arrives = useRef(0), travel = useRef(800), frame = useRef(0);
-  useEffect(() => { setPhase('ready'); setShot(null); setFrozen(ball && state && freeze(ball, balls, state.maxOvers)); return () => cancelAnimationFrame(frame.current); }, [ball]);
+  useEffect(() => { setPhase('ready'); setShot(null); setFrozen(ball && (challenge ? freeze(ball, challenge.balls, challenge.maxOvers) : state && freeze(ball, balls, state.maxOvers))); return () => cancelAnimationFrame(frame.current); }, [ball]);
 
   function finish(error: number | null) {
     cancelAnimationFrame(frame.current);
@@ -83,12 +86,13 @@ export function PlayBall({ ball, balls, state, onClose }: { ball: Ball | null; b
     <Dialog open={ball !== null} title="Play this ball" onClose={onClose}>
       <BackToLive balls={balls} onClose={onClose} />
       {!frozen || !real ? <p>This match is still loading. Try again in a moment.</p> : <>
+        {challenge && <p className="mb-2 font-hand text-xl">Your friend {TOLD[challenge.shot]} Can you beat it?</p>}
         <p className="text-[15px]">You’re <b>{real.batter}</b>, facing <b>{real.bowler}</b>. {TEAMS[currentInnings(frozen.at).team].name} {currentInnings(frozen.at).runs}/{currentInnings(frozen.at).wickets}, ball {ballName(real)}{frozen.at.freeHit ? ', and it’s a free hit' : ''}.</p>
         <canvas ref={canvas} className="mx-auto mt-3 block w-full max-w-[380px] touch-manipulation rounded-xl" style={{ aspectRatio: `${W} / ${H}` }} onPointerDown={(e) => { if (phase === 'bowling') hit(e.nativeEvent); }} role="img" aria-label="The ball comes towards you. Hit it when it reaches the ring." />
         {/* One button in one place, so a keyboard player never loses it. */}
         <button className="btn mt-3 w-full !min-h-14 !text-lg" onPointerDown={(e) => { if (phase === 'bowling') hit(e.nativeEvent); }} onClick={(e) => { if (phase !== 'bowling') { if (performance.now() - arrives.current > 500 || !shot) bowl(); } else if (e.detail === 0) hit(e.nativeEvent); }}>{phase === 'bowling' ? 'HIT!' : shot ? 'Face it again' : 'I’m ready, bowl!'}</button>
         <p className="mt-2 min-h-12 text-[15px]" aria-live="polite">{!shot ? 'Hit when the ball fills the ring. Perfect timing is six, then four, one, dot. Miss and you’re bowled.' : <><b>{shot.error === null ? 'No shot!' : Math.abs(shot.error) < 8 ? 'Perfect timing.' : `${plural(Math.round(Math.abs(shot.error)), 'millisecond')} ${shot.error < 0 ? 'early' : 'late'}.`}</b> {real.batter} {did}.</>}</p>
-        {shot && <Futures key={`${shot.outcome}${shot.error}`} frozen={frozen} choice={shot.outcome} label={LABEL[shot.outcome]!} tell={`Cricket O’Clock: I faced ${real.bowler} ${TOLD[shot.outcome]}`} />}
+        {shot && <Futures key={`${shot.outcome}${shot.error}`} frozen={frozen} choice={shot.outcome} label={LABEL[shot.outcome]!} tell={{ did: TOLD[shot.outcome]!, link: `${location.origin}/match/${real.matchId}?ball=${real.seq}&shot=${shot.outcome}` }} rival={challenge?.shot} />}
         <p className="mt-2 text-xs text-muted">Just for fun: it never changes the real score or the leaderboard.</p>
       </>}
     </Dialog>

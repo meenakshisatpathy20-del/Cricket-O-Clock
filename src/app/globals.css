@@ -4,13 +4,13 @@
 :root {
   --bg: #090d16; --surface: #111827; --raised: #1b2436; --border: rgba(255, 255, 255, 0.08); --control: #64748b;
   --text: #f1f5f9; --muted: #a3b1c6; --four: #10b981; --six: #f59e0b; --wicket: #ef4444; --extra: #a5b4fc;
-  --on-accent: #090d16; --turf: #14432f; --danger-text: #fca5a5; --focus: #93c5fd; --series-1: #3987e5; --series-2: #d95926;
+  --on-accent: #090d16; --turf: #14432f; --danger-text: #fca5a5; --focus: #93c5fd; --series-1: #3987e5; --series-2: #d95926; --series-3: #a78bfa;
   color-scheme: dark;
 }
 :root.daylight {
   --bg: #f3f6fa; --surface: #fff; --raised: #e6ebf2; --border: rgba(15, 23, 42, 0.14); --control: #64748b;
   --text: #141b2b; --muted: #4a5870; --four: #047857; --six: #b45309; --wicket: #c81e1e; --extra: #4338ca;
-  --on-accent: #fff; --turf: #a9d9b4; --danger-text: #b91c1c; --focus: #1d4ed8; --series-1: #2a78d6; --series-2: #eb6834;
+  --on-accent: #fff; --turf: #a9d9b4; --danger-text: #b91c1c; --focus: #1d4ed8; --series-1: #2a78d6; --series-2: #eb6834; --series-3: #7c4dce;
   color-scheme: light;
 }
 @theme inline {
@@ -82,6 +82,8 @@
   .feed li.wicket p { color: var(--danger-text); }
   .feed li:first-child { animation: arrive 0.3s ease-out; }
 
+  .roar { opacity: 0; animation: roar 1.1s ease-in-out 4; }
+  .stamp { display: inline-block; border: 3px solid var(--danger-text); border-radius: 8px; padding: 4px 10px 2px; font: 700 19px/1.1 var(--font-hand); color: var(--danger-text); transform: rotate(-3deg); animation: stamp 0.35s ease-in; }
   .shot { stroke-dasharray: 1; animation: fly 0.9s ease-out; }
 
   .sheet { overflow-x: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
@@ -111,5 +113,7 @@
 @keyframes stuck { to { transform: rotate(-14deg); } }
 @keyframes fade { to { opacity: 0.45; } }
 @keyframes fly { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes roar { 0%, 100% { opacity: 0; transform: none; } 50% { opacity: 1; transform: translateY(-5px); } }
+@keyframes stamp { from { opacity: 0; transform: rotate(-3deg) scale(2.2); } }
 @keyframes arrive { from { opacity: 0; transform: translateY(-8px); } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

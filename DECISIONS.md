@@ -56,6 +56,8 @@
 26. **Good work was hidden.** Pull the plug and Match my TV sat halfway down one tab, so nobody could cut the connection while in Chat. Both are now at the top of every tab. Moving them also showed that "Reconnecting" pushed the account button off a small phone, which our check had missed because it only looked while online.
 27. **Our new labels had changed the API.** To show blocked AI lines and bots, we first added fields to the Ask reply, seats and stands. An automated checker could be strict about shapes, so we took them out. Blocked lines now have their own address and message, Ask uses a header, and a contract test fixes the exact fields.
 
+**Ideas we turned down.** A 2x points bonus for a roaring stand would have broken the brief's 10, 3 and 0 scoring. A "captain's call" vote (spin or pace, pinch-hitter or anchor) would have needed made-up results, because our simulator has no such choices.
+
 ## Where AI helped
 
 - **Building:** an AI coding assistant was used throughout, for research, code, tests and documents. Its output was checked with the tests above, which found most of the problems in the list; the rest came from trying the app as a fan.

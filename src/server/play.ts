@@ -8,7 +8,7 @@ import { queueCommentary } from './ai/commentary.ts';
 import { writeSummary } from './ai/summary.ts';
 import { room } from './hub.ts';
 import { sendWicketAlerts } from './push.ts';
-import { bowl, leaderboard, standBoard, tidyUp, votesFor, type Bowled } from './store.ts';
+import { bowl, leaderboard, roaringStands, standBoard, tidyUp, votesFor, type Bowled } from './store.ts';
 
 const report = (what: string) => (err: Error) => console.error(`${what} failed:`, err.message);
 
@@ -29,6 +29,11 @@ async function after(matchId: string, { ball, state, settled, inningsEnded, over
     await publish('event', { type: 'votes', matchId, ...over, votes: await votesFor(matchId, over) });
   }
   if (settled) await publish('event', { type: 'leaderboard', matchId, leaderboard: await leaderboard(matchId), stands: await standBoard(matchId, settled.cycle), settled });
+  if (settled) {
+    // Two fans in one stand who both called the over exactly. Just for show: points stay 10, 3 and 0.
+    const stands = await roaringStands(matchId, settled, 2);
+    if (stands.length) await publish('event', { type: 'roar', matchId, over: settled.over, stands });
+  }
   if (ball.isWicket) void sendWicketAlerts(ball).catch(report('Wicket alert'));
   void botsReact(ball, state, overStarted).catch(report('Bots'));
   if (inningsEnded) void writeSummary(matchId, state, inningsEnded).catch(report('Innings summary'));

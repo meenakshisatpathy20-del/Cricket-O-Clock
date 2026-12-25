@@ -30,44 +30,51 @@ export function freeze(ball: Ball, balls: Ball[], maxOvers: number): Frozen | nu
 }
 
 /** Plays the match on from this ball, both ways, and shows how the chance of winning moves. */
-export function Futures({ frozen, choice, label, tell }: { frozen: Frozen; choice: Outcome; label: string; tell?: string }) {
-  const [[real, other], setBoth] = useState([NONE, NONE]);
+export function Futures({ frozen, choice, label, tell, rival }: { frozen: Frozen; choice: Outcome; label: string; tell?: { did: string; link: string }; rival?: Outcome }) {
+  const [[real, other, theirs], setAll] = useState([NONE, NONE, NONE]);
   useEffect(() => {
-    let done = 0, a = NONE, b = NONE, timer: ReturnType<typeof setTimeout>;
-    const changed = change(frozen.at, choice);
+    let done = 0, a = NONE, b = NONE, r = NONE, timer: ReturnType<typeof setTimeout>;
+    const changed = change(frozen.at, choice), friend = rival && rival !== choice ? change(frozen.at, rival) : null;
     // In small slices, so the page stays smooth on a slow phone.
     const step = () => {
       a = add(a, playOn(frozen.at, frozen.ball, done, SLICE)); b = add(b, playOn(frozen.at, changed, done, SLICE));
-      done += SLICE; setBoth([a, b]);
+      // The friend's shot is played out here too, so nobody can fake a score in the link.
+      r = friend ? add(r, playOn(frozen.at, friend, done, SLICE)) : b;
+      done += SLICE; setAll([a, b, r]);
       if (done < FUTURES) timer = setTimeout(step, 0);
     };
     timer = setTimeout(step, 0);
     return () => clearTimeout(timer);
-  }, [frozen, choice]);
+  }, [frozen, choice, rival]);
   if (!real.played) return null;
   const team = TEAMS[currentInnings(frozen.at).team], finished = real.played >= FUTURES, shift = finished ? chance(other) - chance(real) : 0;
   return (
     <div className="mt-4">
       <p className="text-sm text-muted">{team.name}’s chance of winning, from that moment</p>
-      {([['What really happened', real, 1], [label, other, 2]] as const).map(([name, f, n]) => (
+      {([['What really happened', real, 1], [label, other, 2], ...(rival ? [['Your friend’s shot', theirs, 3] as const] : [])] as const).map(([name, f, n]) => (
         <div key={n} className="mt-2"><p className="flex justify-between font-bold"><span className={n === 2 ? 'font-hand text-lg' : ''}>{name}</span><span>{chance(f)}%</span></p>
           <div className="h-3 overflow-hidden rounded-full bg-raised"><div className="h-full transition-[width]" style={{ width: `${chance(f)}%`, background: `var(--series-${n})` }} /></div></div>
       ))}
-      {finished && <div className="card mt-3 flex items-center justify-between gap-3"><span className="font-bold">Win chance swing</span><b className={`whitespace-nowrap text-xl ${shift > 0 ? 'text-four' : shift < 0 ? 'text-danger' : ''}`}>{shift > 0 ? '+' : shift < 0 ? '−' : ''}{plural(Math.abs(shift), 'point')}</b></div>}
-      {finished && tell && <ShareShot text={`${tell} ${team.name}’s chance of winning: ${chance(real)}% → ${chance(other)}% (${shift > 0 ? '+' : shift < 0 ? '−' : ''}${plural(Math.abs(shift), 'point')}). Can you do better?`} />}
+      {finished && rival && <p className="mt-3 font-hand text-2xl" role="status">{chance(other) > chance(theirs) ? 'You beat your friend!' : chance(other) === chance(theirs) ? 'Dead level with your friend.' : 'Your friend wins this one. Face it again?'}</p>}
+      {finished && tell && <div className="mt-3 rounded-2xl border-[3px] border-ink bg-surface p-3.5 text-center"><p className="text-[13px] font-bold text-muted">Ball {ballName(frozen.ball)}, {frozen.ball.bowler} to {frozen.ball.batter}</p><p className="mt-1 font-hand text-[26px] leading-tight">You {tell.did}</p><p className="mt-1 text-[15px]">{team.name}’s chance of winning</p><p className="text-3xl font-extrabold">{chance(real)}% <span aria-label="to">→</span> {chance(other)}%</p></div>}
+      {finished && !tell && <div className="card mt-3 flex items-center justify-between gap-3"><span className="font-bold">Win chance swing</span><b className={`whitespace-nowrap text-xl ${shift > 0 ? 'text-four' : shift < 0 ? 'text-danger' : ''}`}>{shift > 0 ? '+' : shift < 0 ? '−' : ''}{plural(Math.abs(shift), 'point')}</b></div>}
+      {finished && tell && <ShareShot link={tell.link} text={`Cricket O’Clock: I faced ${frozen.ball.bowler} and ${tell.did} ${team.name}’s chance of winning: ${chance(real)}% → ${chance(other)}%. Same ball, your turn:`} />}
       <p className="mt-3 min-h-14 text-[15px]" aria-live="polite">{!finished ? <span className="text-muted">Playing futures…</span> : <><b>{Math.abs(shift) < 3 ? 'Barely a ripple.' : shift > 0 ? `That changes the match: ${shift} points of win chance gained.` : `That hurts: ${Math.abs(shift)} points of win chance lost.`}</b> {team.name} would average {Math.round(other.runs / other.played)} runs instead of {Math.round(real.runs / real.played)}.</>}</p>
       <p className="text-xs text-muted">Your browser rebuilt the match to this ball, then played it out {FUTURES.toLocaleString('en-IN')} times each way with the same luck. It’s our simulator’s estimate, good to about 3 points.</p>
     </div>
   );
 }
 
-function ShareShot({ text }: { text: string }) {
+/** The link opens this exact ball for a friend, with your shot to beat. */
+function ShareShot({ text, link }: { text: string; link: string }) {
   const [note, setNote] = useState('');
-  async function copy() {
-    const all = `${text} ${location.origin}`;
-    try { await navigator.clipboard.writeText(all); setNote('Copied. Paste it anywhere.'); track('share_shot'); } catch { setNote(`Copy this: ${all}`); }
+  async function share() {
+    track('share_shot');
+    // Phones open their share sheet; computers copy.
+    if (navigator.share && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ text, url: link }); return; } catch (err) { if ((err as Error).name === 'AbortError') return; } }
+    try { await navigator.clipboard.writeText(`${text} ${link}`); setNote('Challenge copied. Paste it to a friend: the link opens this exact ball.'); } catch { setNote(`Copy this: ${text} ${link}`); }
   }
-  return <div className="mt-2"><button className="chip" onClick={copy}><Share2 size={18} aria-hidden />Share my shot</button><p role="status" className="break-words text-sm font-bold">{note}</p></div>;
+  return <div className="mt-2"><button className="btn w-full" onClick={share}><Share2 size={18} aria-hidden />Challenge a friend</button><p role="status" className="break-words text-sm font-bold">{note}</p></div>;
 }
 
 export function IfOnly({ ball, balls, state, onClose }: { ball: Ball | null; balls: Ball[]; state: MatchState | null; onClose: () => void }) {

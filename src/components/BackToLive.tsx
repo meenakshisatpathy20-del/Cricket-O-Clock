@@ -1,13 +1,15 @@
 'use client';
 // The match never stops while a fan plays. This shows what they are missing and takes them back.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import type { Ball } from '../shared/types.ts';
 import { plural } from '../lib/format.ts';
 
 export function BackToLive({ balls, onClose }: { balls: Ball[]; onClose: () => void }) {
-  const [from] = useState(() => balls.at(-1)?.seq ?? 0);
-  const missed = balls.filter((b) => b.seq > from), big = missed.findLast((b) => b.isWicket || b.runs >= 4);
+  // A shared link can open this before the live match has loaded, so counting starts with the first balls we have.
+  const newest = balls.at(-1)?.seq ?? 0, [from, setFrom] = useState(newest);
+  useEffect(() => { if (!from && newest) setFrom(newest); }, [from, newest]);
+  const missed = from ? balls.filter((b) => b.seq > from) : [], big = missed.findLast((b) => b.isWicket || b.runs >= 4);
   const what = big && (big.isWicket ? 'WICKET!' : big.runs === 6 ? 'SIX!' : 'FOUR!');
   return (
     <div className="sticky top-0 z-10 mb-3">

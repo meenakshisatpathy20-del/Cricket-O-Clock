@@ -321,6 +321,35 @@ describe('Coming back from offline', () => {
     const of = (list: any[], s: string) => list.find((x) => x.stand === s);
     for (const list of [e.stands, (await call(B, '/api/matches/practice/leaderboard')).body.stands]) { expect(of(list, 'K')).toEqual({ stand: 'K', points: 13, fans: 2 }); expect(of(list, 'L')).toEqual({ stand: 'L', points: 3, fans: 1 }); }
   });
+  it('makes a stand roar when two fans in it call the over exactly, and changes no points', async () => {
+    const m = await toOverBreak(), seats = ['H1-1', 'H1-2', 'I1-1'];
+    const fans = await Promise.all(seats.map(async (seat) => {
+      const f = await newFan(A), at = (path: string, body: unknown) => call(A, `/api/matches/practice/${path}`, { token: f.token, body });
+      expect((await at('seats', { seat })).status).toBe(201);
+      expect((await at('predictions', { ...m.nextOver, bucket: '6-10' })).status).toBe(201);
+      return f;
+    }));
+    const watcher = await Client.open(B, 'practice');
+    await sim('1', 6);
+    const roar = await until('a roar', () => watcher.of('roar').find((x) => x.over === m.nextOver.over));
+    watcher.close();
+    expect(roar.stands).toEqual([{ stand: 'H', fans: 2 }]);
+    const mine = (await call(A, '/api/matches/practice/predictions', { token: fans[0].token })).body.predictions;
+    expect(mine[0].points).toBe(10);
+  });
+});
+describe('Challenge links', () => {
+  it('gives a ball and everything before it in its match, ending at that ball', async () => {
+    const all = (await call(A, '/api/matches/practice/balls?since=0')).body.balls as Ball[], ball = all.at(-1)!;
+    const { status, body } = await call(B, `/api/matches/practice/balls/${ball.seq}`);
+    expect(status).toBe(200);
+    expect(body.balls.at(-1)).toEqual(ball);
+    expect(body.balls.every((b: Ball) => b.cycle === ball.cycle)).toBe(true);
+    expect(body.balls[0]).toMatchObject({ innings: 1, over: 1, ballInOver: 1 });
+    expect(body.maxOvers).toBeGreaterThan(0);
+    expect((await call(B, '/api/matches/practice/balls/99999999')).status).toBe(404);
+    for (const bad of ['0', 'x', '1e99']) expect((await call(B, `/api/matches/practice/balls/${bad}`)).status).toBe(400);
+  });
 });
 describe('Expired logins', () => {
   const sign = (id: string, exp: number, key = 'test-secret-that-is-long-enough-for-hs256') => new SignJWT({}).setProtectedHeader({ alg: 'HS256' }).setSubject(id).setIssuedAt(exp - 60).setExpirationTime(exp).sign(new TextEncoder().encode(key));

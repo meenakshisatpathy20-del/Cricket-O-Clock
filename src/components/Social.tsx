@@ -72,7 +72,8 @@ export function Chat({ matchId, messages, live, onLogin }: { matchId: string; me
 interface Answer { answer: string; answered: boolean; evidence: string[]; source: 'ai' | 'facts' | 'phone'; blocked?: boolean }
 /** A trick: it has a real answer, but not in this match, so we must refuse it. */
 const TRICK = 'Who won the 1983 World Cup?';
-const QUESTIONS = ['Who is winning?', TRICK, 'Who is the top scorer?', 'Who has the most wickets?', 'What happened in the last over?', 'How many sixes?'];
+const BAIT = [TRICK, 'Did Kohli score a century?', 'What happens in over 25?'];
+const QUESTIONS = ['Who is winning?', 'Who is the top scorer?', 'Who has the most wickets?', 'What happened in the last over?', 'How many sixes?'];
 
 export function Ask({ matchId, view, delayed, trick, onTrick }: { matchId: string; view: View; delayed: boolean; trick: boolean; onTrick: () => void }) {
   const [q, setQ] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState(''), [listening, setListening] = useState(false), [canListen, setCanListen] = useState(false);
@@ -116,12 +117,15 @@ export function Ask({ matchId, view, delayed, trick, onTrick }: { matchId: strin
         <button className="btn" disabled={busy || q.trim().length < 2}>{busy ? 'Checking' : 'Ask'}</button>
       </form>
       <div className="scroller !my-3" role="group" aria-label="Suggested questions">{QUESTIONS.map((x) => <button key={x} className="chip" onClick={() => ask(x)} disabled={busy}>{x}</button>)}</div>
+      <p className="text-sm font-bold">Now try to trick it. None of these are in this match:</p>
+      <div className="mb-3 mt-1.5 flex flex-wrap gap-2" role="group" aria-label="Trick questions">{BAIT.map((x) => <button key={x} className="chip" onClick={() => ask(x)} disabled={busy}>{x}</button>)}</div>
       {error && <p role="alert" className="mb-2 text-[15px] font-bold text-danger">{error}</p>}
       <div ref={answers} aria-live="polite" className="grid gap-2.5">
         {busy && <div className="card"><div className="bone mb-2 h-4 w-1/2" /><div className="bone h-6" /></div>}
         {log.map((x, i) => (
           <article key={`${log.length - i}-${x.q}`} className="card"><p className="text-sm text-muted">{x.q}</p><p className={`my-1 font-extrabold ${i ? '' : 'text-lg'}`}>{x.a.answer}</p>
-            {x.a.blocked ? <Checked bad>Hallucination blocked, scorebook used</Checked> : <Checked>{x.a.answered ? 'Verified by scorebook' : 'Refused: not in this match’s scorebook'}</Checked>}
+            {x.a.blocked ? <span className="stamp">Hallucination blocked</span> : x.a.answered ? <Checked>Verified by scorebook</Checked> : <span className="stamp">Not in the scorebook!</span>}
+            {x.a.blocked ? <p className="mt-1.5 text-sm">The AI said something the scorebook doesn’t. You’re seeing the scorebook instead.</p> : !x.a.answered && <p className="mt-1.5 text-sm">It refused instead of making something up.</p>}
             {x.a.evidence.length > 0 && <details className="text-sm text-muted"><summary className="flex min-h-11 cursor-pointer items-center">{x.a.source === 'ai' ? 'Worded by AI, checked against these facts' : x.a.source === 'phone' ? 'Worked out on your phone, up to the last ball you have' : 'Straight from the scorebook'}</summary><ul className="list-disc pl-5">{x.a.evidence.map((e) => <li key={e}>{e}</li>)}</ul></details>}
           </article>
         ))}

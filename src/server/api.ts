@@ -23,7 +23,7 @@ import { room, viewers } from './hub.ts';
 import { waitTime, waitToSpend } from './limits.ts';
 import { simulate } from './play.ts';
 import { isPushAddress, pushKey, removePush, savePush } from './push.ts';
-import { ballsAfter, blockedLines, cycleBalls, fanStats, getMatch, lastFansPlayer, leaderboard, matchAt, MATCHES, myPlayerVote, myPredictions, playerVotes, recentChat, recentCrashes, recentResults, reportChat, saveChat, saveCrash, savePrediction, seatsTaken, sentBefore, standBoard, summaries, takeSeat, verify, votePlayer, votesFor } from './store.ts';
+import { ballsAfter, blockedLines, cycleBalls, fanStats, getMatch, lastFansPlayer, leaderboard, matchAt, MATCHES, momentOf, myPlayerVote, myPredictions, playerVotes, recentChat, recentCrashes, recentResults, reportChat, saveChat, saveCrash, savePrediction, seatsTaken, sentBefore, standBoard, summaries, takeSeat, verify, votePlayer, votesFor } from './store.ts';
 
 /** Takes out hidden control characters: one that the database refuses, and ones that flip the text around them. */
 const typed = z.string().transform((s) => s.replace(/[\p{Cc}\u200e\u200f\u202a-\u202e\u2066-\u2069]+/gu, ' '));
@@ -108,6 +108,12 @@ export function addApi(app: FastifyInstance) {
 
   // Every ball after `since`, oldest first. A very old `since` gets the newest 1,500 (over an hour of play).
   app.get('/api/matches/:id/balls', open, async (req) => ({ balls: await ballsAfter(matchId(req), sinceQuery.parse(req.query).since) }));
+
+  const oneBall = z.object({ seq: z.coerce.number().int().min(1).max(2_000_000_000) });
+  app.get('/api/matches/:id/balls/:seq', { preHandler: [matchExists, gentle('moment', 60)] }, async (req, reply) => {
+    const balls = await momentOf(matchId(req), oneBall.parse(req.params).seq);
+    return balls ? { balls, maxOvers: room(matchId(req))!.state.maxOvers } : reply.code(404).send({ error: 'That ball is too old to replay' });
+  });
 
   app.post('/api/matches/:id/predictions', fan, async (req, reply) => {
     const b = predictionBody.parse(req.body);

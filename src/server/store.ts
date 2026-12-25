@@ -241,6 +241,23 @@ export const seatsTaken = (matchId: string) =>
 export const saveCommentary = (matchId: string, seq: number, commentary: string, source: CommentarySource, aiBlocked = false) =>
   db.update(t.balls).set({ commentary, commentarySource: source, aiBlocked }).where(and(eq(t.balls.matchId, matchId), eq(t.balls.seq, seq)));
 
+/** One ball and everything bowled before it in that match, so a shared link can rebuild the exact moment. Null if we don't have it. */
+export async function momentOf(matchId: string, seq: number): Promise<Ball[] | null> {
+  const [ball] = await db.select({ cycle: t.balls.cycle }).from(t.balls).where(and(eq(t.balls.matchId, matchId), eq(t.balls.seq, seq)));
+  return ball ? (await cycleBalls(matchId, ball.cycle)).filter((b) => b.seq <= seq) : null;
+}
+
+/** Stands where at least `least` fans had the last over exactly right. */
+export async function roaringStands(matchId: string, o: { cycle: number; innings: number; over: number }, least: number): Promise<{ stand: string; fans: number }[]> {
+  const { rows } = await db.execute<{ stand: string; fans: number }>(sql`
+    select left(s.seat, 1) as stand, count(*)::int as fans
+    from seats s join predictions p on p.user_id = s.user_id and p.match_id = s.match_id
+    where s.match_id = ${matchId} and s.taken_at > ${new Date(Date.now() - SEAT_HELD_MS).toISOString()}::timestamptz
+      and p.cycle = ${o.cycle} and p.innings = ${o.innings} and p.over = ${o.over} and p.points = 10
+    group by 1 having count(*) >= ${least} order by fans desc, stand`);
+  return rows.map(({ stand, fans }) => ({ stand, fans }));
+}
+
 /** Recent balls whose AI line was stopped by the fact check, newest first. */
 export const blockedLines = async (matchId: string) =>
   (await db.select({ seq: t.balls.seq }).from(t.balls).where(and(eq(t.balls.matchId, matchId), eq(t.balls.aiBlocked, true))).orderBy(desc(t.balls.seq)).limit(200)).map((b) => b.seq);

@@ -5,6 +5,7 @@ import { ChartNoAxesColumn, CircleUserRound, Contrast, MessageCircle, MessageCir
 import type { Ball } from '../shared/types.ts';
 import { FIXTURES, TEAMS } from '../shared/teams.ts';
 import { currentInnings } from '../engine/rules.ts';
+import { TIMING } from '../engine/ifonly.ts';
 import { mostVoted } from '../engine/impact.ts';
 import { matchPulse } from '../engine/insight.ts';
 import { MatchFeed, type View } from '../lib/feed.ts';
@@ -22,7 +23,7 @@ import { Pulse, Scoreboard } from './Scoreboard.tsx';
 import { Scorecard } from './Scorecard.tsx';
 import { Connection } from './Connection.tsx';
 import { IfOnly } from './IfOnly.tsx';
-import { PlayBall } from './PlayBall.tsx';
+import { type Challenge, PlayBall } from './PlayBall.tsx';
 import { FansPlayer } from './FansPlayer.tsx';
 import { PlayerCard, type Card } from './PlayerCard.tsx';
 import { MySeat } from './MySeat.tsx';
@@ -112,6 +113,14 @@ export function MatchCentre({ matchId }: { matchId: string }) {
     const t = setInterval(send, 4000);
     return () => clearInterval(t);
   }, [status, waiting, session]);
+  // A friend's challenge opens the exact ball they faced, however long ago it was bowled.
+  const [challenge, setChallenge] = useState<Challenge | null>(null);
+  useEffect(() => {
+    const q = new URLSearchParams(location.search), seq = Number(q.get('ball')), shot = [...TIMING.map(([, o]) => o), 'wicket' as const].find((o) => o === q.get('shot'));
+    if (!Number.isInteger(seq) || seq < 1 || !shot) return;
+    api<{ balls: Ball[]; maxOvers: number }>(`/api/matches/${matchId}/balls/${seq}`).then((r) => { setChallenge({ ...r, shot }); setBatting(r.balls.at(-1)!); }).catch((err) => setNotice(`${(err as Error).message}. Try the newest one instead.`));
+  }, [matchId]);
+  const stopBatting = () => { setBatting(null); if (challenge) { setChallenge(null); history.replaceState(null, '', location.pathname); } };
   // A friend's invitation opens their stand.
   useEffect(() => { const s = new URLSearchParams(location.search).get('stand') ?? ''; if (STANDS.includes(s)) { setStand(s); setScene('seat'); } }, []);
 
@@ -156,7 +165,7 @@ export function MatchCentre({ matchId }: { matchId: string }) {
             {/* Phones show one view at a time; wide screens keep the pitch on top. */}
             <canvas ref={canvas} className={`h-[196px] w-full min-[900px]:block ${scene === 'pitch' ? 'block' : 'hidden'}`} role="img" aria-label="Sketch of the latest ball. The commentary describes every ball in words." />
             <div className="flex gap-2 px-3.5 pb-1 pt-3" role="group" aria-label="Choose a view">{SCENES.map(([v, label]) => <button key={v} className={`chip flex-1 justify-center !px-2 ${v === 'pitch' ? 'min-[900px]:hidden' : ''}`} aria-pressed={scene === v} onClick={() => setScene(v)}>{label}</button>)}</div>
-            <div className={scene === 'stadium' ? '' : 'hidden'}><Stadium state={state} balls={balls} missed={view.missed?.balls ?? 0} seats={view.seats} mySeat={mySeat} onStand={(s) => { setStand(s); setScene('seat'); }} /></div>
+            <div className={scene === 'stadium' ? '' : 'hidden'}><Stadium roar={view.roar} state={state} balls={balls} missed={view.missed?.balls ?? 0} seats={view.seats} mySeat={mySeat} onStand={(s) => { setStand(s); setScene('seat'); }} /></div>
             {scene === 'seat' && <MySeat matchId={matchId} state={state} view={view} mySeat={mySeat} stand={stand} setStand={setStand} userId={session?.user.id} onLogin={() => setLogin(true)} />}
             <div className="px-3.5 pt-3"><button className="btn w-full" disabled={!playable} onClick={() => setBatting(playable)}>Play this ball yourself</button></div>
             <Pulse state={state} last={last} /></> : <div className="bone m-3.5 h-[430px]" />}
@@ -181,7 +190,7 @@ export function MatchCentre({ matchId }: { matchId: string }) {
       <nav className="tabs" aria-label="Match sections"><div className="mx-auto flex max-w-[560px]">{TABS.map(([t, Icon]) => <button key={t} aria-current={t === tab ? 'page' : undefined} onClick={() => go(t)}><Icon size={23} aria-hidden />{t}</button>)}</div></nav>
       <p className="sr-only" aria-live="polite">{news}</p>
       <IfOnly ball={changed} balls={balls} state={state} onClose={() => setChanged(null)} />
-      <PlayBall ball={batting} balls={balls} state={state} onClose={() => setBatting(null)} />
+      <PlayBall ball={batting} balls={balls} state={state} challenge={challenge} onClose={stopBatting} />
       <Connection open={connection} view={view} label={label} onClose={() => setConnection(false)} />
       <AuthDialog open={login} onClose={() => setLogin(false)} />
       <PlayerCard matchId={matchId} open={account && Boolean(session)} onClose={() => setAccount(false)} />

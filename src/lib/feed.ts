@@ -27,6 +27,8 @@ export interface View {
   savedAt: number | null;
   stands: StandRow[];
   playerVotes: { cycle: number; votes: Record<string, number> } | null;
+  /** The latest stands to call an over exactly. */
+  roar: { over: number; stands: { stand: string; fans: number }[] } | null;
   /** Balls whose AI line was stopped by the fact check. */
   blocked: number[];
   /** While the plug is pulled: when it goes back in. */
@@ -36,7 +38,7 @@ export interface View {
 }
 interface Welcome { type: 'welcome'; now: number; streamId: string; lastSeq: number; replaying: number; reset: boolean; truncated: boolean }
 
-const EMPTY: View = { status: 'loading', state: null, balls: [], fresh: 0, summaries: [], results: [], board: null, chat: null, seats: [], votes: null, settled: null, missed: null, savedAt: null, stands: [], playerVotes: null, blocked: [], plugBack: null, caughtUp: null };
+const EMPTY: View = { status: 'loading', state: null, balls: [], fresh: 0, summaries: [], results: [], board: null, chat: null, seats: [], votes: null, settled: null, missed: null, savedAt: null, stands: [], playerVotes: null, roar: null, blocked: [], plugBack: null, caughtUp: null };
 
 export class MatchFeed {
   view: View = EMPTY;
@@ -220,6 +222,7 @@ export class MatchFeed {
       } else if (e.type === 'chat_hidden') { v.chat = v.chat?.filter((m) => m.id !== e.id) ?? null;
       } else if (e.type === 'leaderboard') { v.board = e.leaderboard; v.stands = e.stands; v.settled = e.settled;
       } else if (e.type === 'seat') v.seats = [...v.seats.filter((s) => s.seat !== e.seat && s.userId !== e.userId), { seat: e.seat, userId: e.userId, name: e.name }];
+      else if (e.type === 'roar') v.roar = { over: e.over, stands: e.stands };
       else if (e.type === 'line_blocked') v.blocked = [...v.blocked, e.ballSeq].slice(-300);
       else if (e.type === 'votes') v.votes = e;
       else if (e.type === 'player_votes') v.playerVotes = e;

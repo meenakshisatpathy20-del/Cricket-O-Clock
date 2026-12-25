@@ -105,6 +105,8 @@ export type ServerEvent =
   | { type: 'leaderboard'; matchId: string; leaderboard: LeaderRow[]; stands: StandRow[]; settled: { cycle: number; innings: number; over: number; runs: number; bucket: Bucket } | null }
   | { type: 'player_votes'; matchId: string; cycle: number; votes: Record<string, number> }
   | { type: 'seat'; matchId: string; seat: string; userId: string; name: string }
+  /** Stands where two or more fans had the last over exactly right. */
+  | { type: 'roar'; matchId: string; over: number; stands: { stand: string; fans: number }[] }
   /** The fact check stopped the AI's line for this ball. Its own message, so the ball format never changes. */
   | { type: 'line_blocked'; matchId: string; ballSeq: number }
   | ({ type: 'innings_summary' } & InningsSummary)

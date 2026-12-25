@@ -15,7 +15,7 @@ Open the live link and follow the **Judge tour** at the top of every tab:
 1. **Predict an over.** Tap a range, then **Play as a guest**. Wait for the over to finish and read your receipt.
 2. **Pull the plug.** The connection is cut for 10 seconds, then you're told exactly what you missed. Send a chat message while it's cut, and a green badge shows when the server accepts it.
 3. **Play this ball.** Face the delivery the batter just faced and see how much your shot would have swung the match.
-4. **Trick the AI.** One tap asks "Who won the 1983 World Cup?" and shows it refused.
+4. **Trick the AI.** One tap asks "Who won the 1983 World Cup?" and shows it refused. Ask has more trick questions to try.
 5. **See the proof.** Run the 50-fan test in your own browser.
 
 Just below the tour, **Match my TV** holds back every spoiler. In **My seat**, take a seat and watch the next ball from there.
@@ -24,11 +24,13 @@ Just below the tour, **Match my TV** holds back every spoiler. In **My seat**, t
 
 **Play this ball.** The batter gets out, so you face the same ball. Your timing decides the shot, then your browser rebuilds the match to that moment and plays it out 1,000 times with your shot and 1,000 times with the real one. You see how much your shot would have changed the match. It works because a match here is only a list of balls, so any moment can be rebuilt exactly. **If only…** does the same for any ball in the commentary.
 
+**Challenge a friend.** After your shot you get a card with the swing and a link. The link opens that exact ball for a friend, even after the match has ended. Their browser replays your shot too, so nobody can fake a result in the link.
+
 **Your seat in the stadium.** 336 free virtual seats. You watch the live match from your seat's angle, with the ball flying where the data says it went, beside the fans who took seats near you. Up to 20 bots fill a quiet ground. Each has "(bot)" in its name, gives its seat up to a real fan, stops chatting while people talk, and never appears in the prediction ranks. `BOTS=0` turns them off. Two fans can never get the same seat, even on two servers.
 
 **It keeps working without internet.** The scorecard, stadium, Play this ball, If only and Ask all run on the phone. Chat and predictions wait on the phone and are sent when you return. The server still decides: a prediction that arrives after its over began is refused, and you are told.
 
-**Battle of the stands.** Fans who sit in the same stand add their prediction points together, starting fresh every match. Share a link and a friend lands in your stand.
+**Battle of the stands.** Fans who sit in the same stand add their prediction points together, starting fresh every match. Share a link and a friend lands in your stand. When two or more fans (bots included) in a stand call an over exactly, the stand roars: a wave runs along it on the Stadium map. It is only for show; the points stay 10, 3 and 0.
 
 **Vote, badges and your own shirt.** Fans choose the player of the match. Badges and levels are worked out from settled predictions each time, so they can't be faked or disagree with the points.
 
@@ -105,6 +107,7 @@ The contract from the brief, plus a few extras. Errors look like `{ "error": "..
 | `POST /api/matches/:id/predictions` | `{innings, over, bucket}`. Overs count from 1, as in the ball messages. 409 once started or repeated. Optional `cycle` ties it to one match |
 | `GET /api/matches/:id/leaderboard` | Points, streak, accuracy. Doesn't reset between matches |
 | `GET /api/matches/:id/fact-checks` | Balls whose AI line was blocked. On Ask, the `x-fact-check` header says the same, so replies keep their exact fields |
+| `GET /api/matches/:id/balls/:seq` | One ball and every ball before it in its match, for challenge links |
 | `POST /api/matches/:id/chat` | 429 after 5 in 10 seconds, 422 for abuse. Optional `id` (a UUID) makes a retry safe |
 | `GET`, `POST /api/matches/:id/seats` | `{seat: "C2-5"}`. 409 if taken. One seat per fan, held for 24 hours |
 | `GET`, `POST /api/matches/:id/player-votes` | `{player, cycle}`. One changeable vote per fan. 409 once the match ends |
