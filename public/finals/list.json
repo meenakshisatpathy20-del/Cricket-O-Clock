@@ -1,0 +1,268 @@
+[
+ {
+  "id": "1490709",
+  "title": "Women’s T20 World Cup final 2026",
+  "date": "2026-07-05",
+  "teams": [
+   "England",
+   "Australia"
+  ],
+  "scores": [
+   "150/4",
+   "153/3"
+  ],
+  "official": "Australia won by 7 wickets"
+ },
+ {
+  "id": "1512773",
+  "title": "Men’s T20 World Cup final 2026",
+  "date": "2026-03-08",
+  "teams": [
+   "India",
+   "New Zealand"
+  ],
+  "scores": [
+   "255/5",
+   "159/10"
+  ],
+  "official": "India won by 96 runs"
+ },
+ {
+  "id": "1432444",
+  "title": "Women’s T20 World Cup final 2024",
+  "date": "2024-10-20",
+  "teams": [
+   "New Zealand",
+   "South Africa"
+  ],
+  "scores": [
+   "158/5",
+   "126/9"
+  ],
+  "official": "New Zealand won by 32 runs"
+ },
+ {
+  "id": "1415755",
+  "title": "Men’s T20 World Cup final 2024",
+  "date": "2024-06-29",
+  "teams": [
+   "India",
+   "South Africa"
+  ],
+  "scores": [
+   "176/7",
+   "169/8"
+  ],
+  "official": "India won by 7 runs"
+ },
+ {
+  "id": "1338062",
+  "title": "Women’s T20 World Cup final 2023",
+  "date": "2023-02-26",
+  "teams": [
+   "Australia",
+   "South Africa"
+  ],
+  "scores": [
+   "156/6",
+   "137/6"
+  ],
+  "official": "Australia won by 19 runs"
+ },
+ {
+  "id": "1298179",
+  "title": "Men’s T20 World Cup final 2022",
+  "date": "2022-11-13",
+  "teams": [
+   "Pakistan",
+   "England"
+  ],
+  "scores": [
+   "137/8",
+   "138/5"
+  ],
+  "official": "England won by 5 wickets"
+ },
+ {
+  "id": "1273756",
+  "title": "Men’s T20 World Cup final 2021",
+  "date": "2021-11-14",
+  "teams": [
+   "New Zealand",
+   "Australia"
+  ],
+  "scores": [
+   "172/4",
+   "173/2"
+  ],
+  "official": "Australia won by 8 wickets"
+ },
+ {
+  "id": "1173070",
+  "title": "Women’s T20 World Cup final 2020",
+  "date": "2020-03-08",
+  "teams": [
+   "Australia",
+   "India"
+  ],
+  "scores": [
+   "184/4",
+   "99/10"
+  ],
+  "official": "Australia won by 85 runs"
+ },
+ {
+  "id": "1150555",
+  "title": "Women’s T20 World Cup final 2018",
+  "date": "2018-11-24",
+  "teams": [
+   "England",
+   "Australia"
+  ],
+  "scores": [
+   "105/10",
+   "106/2"
+  ],
+  "official": "Australia won by 8 wickets"
+ },
+ {
+  "id": "951373",
+  "title": "Men’s T20 World Cup final 2016",
+  "date": "2016-04-03",
+  "teams": [
+   "England",
+   "West Indies"
+  ],
+  "scores": [
+   "155/9",
+   "161/6"
+  ],
+  "official": "West Indies won by 4 wickets"
+ },
+ {
+  "id": "951419",
+  "title": "Women’s T20 World Cup final 2016",
+  "date": "2016-04-03",
+  "teams": [
+   "Australia",
+   "West Indies"
+  ],
+  "scores": [
+   "148/5",
+   "149/2"
+  ],
+  "official": "West Indies won by 8 wickets"
+ },
+ {
+  "id": "682965",
+  "title": "Men’s T20 World Cup final 2014",
+  "date": "2014-04-06",
+  "teams": [
+   "India",
+   "Sri Lanka"
+  ],
+  "scores": [
+   "130/4",
+   "134/4"
+  ],
+  "official": "Sri Lanka won by 6 wickets"
+ },
+ {
+  "id": "683015",
+  "title": "Women’s T20 World Cup final 2014",
+  "date": "2014-04-06",
+  "teams": [
+   "England",
+   "Australia"
+  ],
+  "scores": [
+   "105/8",
+   "106/4"
+  ],
+  "official": "Australia won by 6 wickets"
+ },
+ {
+  "id": "533298",
+  "title": "Men’s T20 World Cup final 2012",
+  "date": "2012-10-07",
+  "teams": [
+   "West Indies",
+   "Sri Lanka"
+  ],
+  "scores": [
+   "137/6",
+   "101/10"
+  ],
+  "official": "West Indies won by 36 runs"
+ },
+ {
+  "id": "533313",
+  "title": "Women’s T20 World Cup final 2012",
+  "date": "2012-10-07",
+  "teams": [
+   "Australia",
+   "England"
+  ],
+  "scores": [
+   "142/4",
+   "138/9"
+  ],
+  "official": "Australia won by 4 runs"
+ },
+ {
+  "id": "412703",
+  "title": "Men’s T20 World Cup final 2010",
+  "date": "2010-05-16",
+  "teams": [
+   "Australia",
+   "England"
+  ],
+  "scores": [
+   "147/6",
+   "148/3"
+  ],
+  "official": "England won by 7 wickets"
+ },
+ {
+  "id": "412718",
+  "title": "Women’s T20 World Cup final 2010",
+  "date": "2010-05-16",
+  "teams": [
+   "Australia",
+   "New Zealand"
+  ],
+  "scores": [
+   "106/8",
+   "103/6"
+  ],
+  "official": "Australia won by 3 runs"
+ },
+ {
+  "id": "356017",
+  "title": "Men’s T20 World Cup final 2009",
+  "date": "2009-06-21",
+  "teams": [
+   "Sri Lanka",
+   "Pakistan"
+  ],
+  "scores": [
+   "138/6",
+   "139/2"
+  ],
+  "official": "Pakistan won by 8 wickets"
+ },
+ {
+  "id": "287879",
+  "title": "Men’s T20 World Cup final 2007",
+  "date": "2007-09-24",
+  "teams": [
+   "India",
+   "Pakistan"
+  ],
+  "scores": [
+   "157/5",
+   "152/10"
+  ],
+  "official": "India won by 5 runs"
+ }
+]

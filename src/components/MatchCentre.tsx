@@ -197,8 +197,8 @@ export function MatchCentre({ matchId, early }: { matchId: string; early: MatchS
       </main>
       <footer className="wrap px-3.5 pb-8 pt-6 text-center">
         <p className="font-hand text-xl text-muted">For hearts that beat ball by ball.</p>
-        <p className="mt-2 text-sm text-muted">A simulated match with invented players. No ads, ever. Built for the Krikbuzz Live brief.</p>
-        <p className="mt-1 flex justify-center gap-5 text-[15px] font-bold"><Link className="flex min-h-11 items-center underline" href="/proof">Don’t trust us. Test us.</Link><Link className="flex min-h-11 items-center underline" href="/updates">What’s new</Link></p>
+        <p className="mt-2 text-sm text-muted">The live match is simulated, with invented players. No ads, ever. Built for the Krikbuzz Live brief.</p>
+        <p className="mt-1 flex flex-wrap justify-center gap-x-5 text-[15px] font-bold"><Link className="flex min-h-11 items-center underline" href="/proof">Don’t trust us. Test us.</Link><Link className="flex min-h-11 items-center underline" href="/finals">Real finals</Link><Link className="flex min-h-11 items-center underline" href="/updates">What’s new</Link></p>
       </footer>
       <nav className="tabs paint" aria-label="Match sections"><div className="mx-auto flex max-w-[560px]">{TABS.map(([t, Icon]) => <a key={t} href={`#${t.toLowerCase()}`} aria-current={t === tab ? 'page' : undefined} onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); go(t); }}><Icon size={23} aria-hidden />{t}</a>)}</div></nav>
       <p className="sr-only" aria-live="polite">{news}</p>
@@ -221,6 +221,7 @@ function Ribbon({ view }: { view: View }) {
   return (
     <ul className="scroller !mx-0 !mb-0 !mt-0 px-3.5 pb-2.5" aria-label="Matches" tabIndex={0}>
       <li className={`${box} border-ink`}><span className="live-dot" /><span className="text-xs text-muted">T{s.maxOvers}</span>{team(inn.team)} {inn.runs}/{inn.wickets}<span className="text-muted">v</span>{team(inn.bowlingTeam)}</li>
+      <li><Link href="/finals" className={`${box} border-line`}><span className="text-xs text-muted">REAL</span>World Cup finals</Link></li>
       <li className={`${box} border-line`}><span className="text-xs text-muted">NEXT</span>{team(next[1])}<span className="text-muted">v</span>{team(next[0])}</li>
       {view.results.slice(0, 3).map((r) => <li key={r.cycle} className={`${box} border-line`}><span className="text-xs text-muted">RESULT</span>{r.text}</li>)}
     </ul>
