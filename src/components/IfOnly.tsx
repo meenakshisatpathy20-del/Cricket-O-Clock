@@ -77,13 +77,13 @@ function ShareShot({ text, link }: { text: string; link: string }) {
   return <div className="mt-2"><button className="btn w-full" onClick={share}><Share2 size={18} aria-hidden />Challenge a friend</button><p role="status" className="break-words text-sm font-bold">{note}</p></div>;
 }
 
-export function IfOnly({ ball, balls, state, onClose }: { ball: Ball | null; balls: Ball[]; state: MatchState | null; onClose: () => void }) {
+export function IfOnly({ ball, balls, ready, state, onClose }: { ball: Ball | null; balls: Ball[]; ready: boolean; state: MatchState | null; onClose: () => void }) {
   // Freeze the match as it was when the box opened, so live balls don't change the question.
   const [frozen, setFrozen] = useState<Frozen | null>(null), [choice, setChoice] = useState<Outcome | null>(null);
   useEffect(() => { setChoice(null); setFrozen(ball && state && freeze(ball, balls, state.maxOvers)); }, [ball]);
   return (
     <Dialog open={ball !== null} title="If only…" onClose={onClose}>
-      <BackToLive balls={balls} onClose={onClose} />
+      <BackToLive balls={balls} ready={ready} onClose={onClose} />
       {!frozen ? <p>That match has scrolled out of memory. Try a ball from this one.</p> : <>
         <p className="text-[15px]"><b>Ball {ballName(frozen.ball)}.</b> {frozen.ball.commentary}</p>
         <p className="mb-2 mt-3 text-sm font-bold">What if instead…</p>

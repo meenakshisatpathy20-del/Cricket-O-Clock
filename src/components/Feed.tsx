@@ -37,7 +37,7 @@ export function Feed({ balls, blocked, summaries, cycle, onReplay, onIfOnly }: {
         <section key={`${s.cycle}-${s.innings}`} className="card mt-3.5" aria-label="Innings summary">
           <p className="text-[13px] font-bold text-muted">{s.cycle === cycle ? `Innings ${s.innings}` : `Last match, ${TEAMS[s.team].name}’s innings`} in three moments{s.source === 'ai' ? ' · worded by AI, numbers from the scorebook' : ''}</p>
           <h2 className="mt-1">{s.headline}</h2>
-          <ol className="mt-1">{s.highlights.map((h, i) => <li key={i}><button disabled={!h.seqs.some((q) => balls.some((b) => b.seq === q))} className="flex min-h-11 w-full items-center gap-3 py-1.5 text-left" onClick={() => setOnly({ title: h.text, seqs: h.seqs })}><span className="font-hand text-xl text-six">{i + 1}</span><span className="underline decoration-control underline-offset-4">{h.text}</span></button></li>)}</ol>
+          <ol className="mt-1">{s.highlights.map((h, i) => <li key={i}><button disabled={!h.seqs.some((q) => balls.some((b) => b.seq === q))} className="flex min-h-11 w-full items-center gap-3 py-1.5 text-left" onClick={() => setOnly({ title: h.text, seqs: h.seqs })}><span className="w-3 shrink-0 font-hand text-xl text-six">{i + 1}</span><span className="underline decoration-control underline-offset-4">{h.text}</span></button></li>)}</ol>
         </section>
       ))}
       <div className="scroller !my-2.5" role="group" aria-label="Filter commentary">

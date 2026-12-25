@@ -21,7 +21,7 @@ const TOLD: Partial<Record<Outcome, string>> = { '6': 'hit a SIX!', '4': 'hit a 
 /** A ball shared by a friend, with the balls before it and the shot to beat. */
 export interface Challenge { balls: Ball[]; maxOvers: number; shot: Outcome }
 
-export function PlayBall({ ball, balls, state, challenge, onClose }: { ball: Ball | null; balls: Ball[]; state: MatchState | null; challenge: Challenge | null; onClose: () => void }) {
+export function PlayBall({ ball, balls, ready, state, challenge, onClose }: { ball: Ball | null; balls: Ball[]; ready: boolean; state: MatchState | null; challenge: Challenge | null; onClose: () => void }) {
   const [frozen, setFrozen] = useState<Frozen | null>(null), [phase, setPhase] = useState<'ready' | 'bowling' | 'done'>('ready'), [shot, setShot] = useState<{ outcome: Outcome; error: number | null } | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null), arrives = useRef(0), travel = useRef(800), frame = useRef(0);
   useEffect(() => { setPhase('ready'); setShot(null); setFrozen(ball && (challenge ? freeze(ball, challenge.balls, challenge.maxOvers) : state && freeze(ball, balls, state.maxOvers))); return () => cancelAnimationFrame(frame.current); }, [ball]);
@@ -84,7 +84,7 @@ export function PlayBall({ ball, balls, state, challenge, onClose }: { ball: Bal
   const real = frozen?.ball, did = real && (real.isWicket ? `was out ${real.wicketType}` : real.runs ? `made ${real.runs}` : 'didn’t score');
   return (
     <Dialog open={ball !== null} title="Play this ball" onClose={onClose}>
-      <BackToLive balls={balls} onClose={onClose} />
+      <BackToLive balls={balls} ready={ready} onClose={onClose} />
       {!frozen || !real ? <p>This match is still loading. Try again in a moment.</p> : <>
         {challenge && <p className="mb-2 font-hand text-xl">Your friend {TOLD[challenge.shot]} Can you beat it?</p>}
         <p className="text-[15px]">You’re <b>{real.batter}</b>, facing <b>{real.bowler}</b>. {TEAMS[currentInnings(frozen.at).team].name} {currentInnings(frozen.at).runs}/{currentInnings(frozen.at).wickets}, ball {ballName(real)}{frozen.at.freeHit ? ', and it’s a free hit' : ''}.</p>

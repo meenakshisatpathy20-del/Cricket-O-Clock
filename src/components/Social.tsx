@@ -97,9 +97,11 @@ export function Ask({ matchId, view, delayed, trick, onTrick }: { matchId: strin
       if (aloud) speechSynthesis.speak(new SpeechSynthesisUtterance(a.answer));
     } catch (err) { setError((err as Error).message); setQ(question); } finally { setBusy(false); }
   }
-  // The judge tour opens this tab and asks the trick question itself.
+  // On a phone the answer would land below the screen, so bring it into view.
   const answers = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (trick) { onTrick(); void ask(TRICK).then(() => setTimeout(() => answers.current?.querySelector('article')?.scrollIntoView({ block: 'center' }), 50)); } }, [trick]);
+  useEffect(() => { if (log.length) answers.current?.querySelector('article')?.scrollIntoView({ block: 'center' }); }, [log]);
+  // The judge tour opens this tab and asks the trick question itself.
+  useEffect(() => { if (trick) { onTrick(); void ask(TRICK); } }, [trick]);
   function listen() {
     const Rec = (window as any).SpeechRecognition ?? (window as any).webkitSpeechRecognition, r = new Rec();
     r.lang = 'en-IN';

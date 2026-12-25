@@ -131,6 +131,7 @@ export function MatchCentre({ matchId }: { matchId: string }) {
   // Wides can't be hit, and a match needs its first balls in memory to be rebuilt.
   const playable = balls.findLast((b) => b.extraType !== 'wide') ?? null;
   const label = delay > 0 && status === 'live' ? `${delay}s behind` : STATUS[status];
+  const caughtUp = status !== 'loading' && status !== 'syncing';
   const cut = status === 'reconnecting' || status === 'offline';
   // Keep the score pinned at the top if the fan had scrolled down, and never jump further than that.
   const go = (t: Tab) => { setTab(t); scrollTo({ top: Math.min(scrollY, (top.current?.offsetHeight ?? 0) + (extras.current?.offsetHeight ?? 0)) }); };
@@ -191,8 +192,8 @@ export function MatchCentre({ matchId }: { matchId: string }) {
       </footer>
       <nav className="tabs paint" aria-label="Match sections"><div className="mx-auto flex max-w-[560px]">{TABS.map(([t, Icon]) => <button key={t} aria-current={t === tab ? 'page' : undefined} onClick={() => go(t)}><Icon size={23} aria-hidden />{t}</button>)}</div></nav>
       <p className="sr-only" aria-live="polite">{news}</p>
-      <IfOnly ball={changed} balls={balls} state={state} onClose={() => setChanged(null)} />
-      <PlayBall ball={batting} balls={balls} state={state} challenge={challenge} onClose={stopBatting} />
+      <IfOnly ball={changed} balls={balls} ready={caughtUp} state={state} onClose={() => setChanged(null)} />
+      <PlayBall ball={batting} balls={balls} ready={caughtUp} state={state} challenge={challenge} onClose={stopBatting} />
       <Connection open={connection} view={view} label={label} onClose={() => setConnection(false)} />
       <AuthDialog open={login} onClose={() => setLogin(false)} />
       <PlayerCard matchId={matchId} open={account && Boolean(session)} onClose={() => setAccount(false)} />

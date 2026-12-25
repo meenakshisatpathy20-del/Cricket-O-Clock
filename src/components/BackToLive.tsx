@@ -5,10 +5,10 @@ import { ArrowLeft } from 'lucide-react';
 import type { Ball } from '../shared/types.ts';
 import { plural } from '../lib/format.ts';
 
-export function BackToLive({ balls, onClose }: { balls: Ball[]; onClose: () => void }) {
-  // A shared link can open this before the live match has loaded, so counting starts with the first balls we have.
-  const newest = balls.at(-1)?.seq ?? 0, [from, setFrom] = useState(newest);
-  useEffect(() => { if (!from && newest) setFrom(newest); }, [from, newest]);
+export function BackToLive({ balls, ready, onClose }: { balls: Ball[]; ready: boolean; onClose: () => void }) {
+  // A shared link can open this while an old saved copy is still catching up, so counting starts once we are up to date.
+  const newest = balls.at(-1)?.seq ?? 0, [from, setFrom] = useState(ready ? newest : 0);
+  useEffect(() => { if (!from && ready && newest) setFrom(newest); }, [from, ready, newest]);
   const missed = from ? balls.filter((b) => b.seq > from) : [], big = missed.findLast((b) => b.isWicket || b.runs >= 4);
   const what = big && (big.isWicket ? 'WICKET!' : big.runs === 6 ? 'SIX!' : 'FOUR!');
   return (

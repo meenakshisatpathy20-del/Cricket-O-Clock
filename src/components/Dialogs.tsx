@@ -44,9 +44,10 @@ export function AuthDialog({ open, onClose }: { open: boolean; onClose: () => vo
 }
 
 function Crashes() {
-  const [list, setList] = useState<{ message: string; times: number; lastAt: string }[] | null>(null);
+  const [list, setList] = useState<{ message: string; times: number; lastAt: string }[] | null>(null), [problem, setProblem] = useState('');
   return (
-    <div className="mt-3"><button className="chip" onClick={() => api<{ crashes: NonNullable<typeof list> }>('/api/crashes').then((r) => setList(r.crashes), () => setList([]))}>Show crash reports</button>
+    <div className="mt-3"><button className="chip" onClick={() => api<{ crashes: NonNullable<typeof list> }>('/api/crashes').then((r) => setList(r.crashes), (e) => setProblem((e as Error).message))}>Show crash reports</button>
+      {problem && <p role="alert" className="mt-2 text-sm font-bold text-danger">{problem}</p>}
       {list && (list.length ? <ul className="mt-2 grid gap-1 text-sm">{list.map((c) => <li key={c.message} className="break-words"><b>{c.times}×</b> {c.message} <span className="text-muted">{new Date(c.lastAt).toLocaleString()}</span></li>)}</ul> : <p className="mt-2 text-sm">None.</p>)}</div>
   );
 }
@@ -54,5 +55,5 @@ const FORCE = [['0', 'Dot'], ['1', '1'], ['4', '4'], ['6', '6'], ['wicket', 'Wic
 export function AdminBar({ matchId }: { matchId: string }) {
   const [note, setNote] = useState('');
   const force = async (outcome: string) => { try { setNote(''); await api(`/api/matches/${matchId}/simulate`, { outcome }); } catch (err) { setNote((err as Error).message); } };
-  return <section className="card mx-3.5 mt-3" aria-label="Admin controls"><p className="mb-2 text-sm font-bold">Admin: choose the next ball</p><div className="scroller">{FORCE.map(([o, l]) => <button key={o} className="chip" onClick={() => force(o)}>{l}</button>)}</div>{note && <p role="alert" className="mt-2 text-danger">{note}</p>}<Crashes /></section>;
+  return <section className="card mx-3.5 mt-3" aria-label="Admin controls"><p className="mb-2 text-sm font-bold">Admin: choose the next ball</p><div className="flex flex-wrap gap-2">{FORCE.map(([o, l]) => <button key={o} className="chip" onClick={() => force(o)}>{l}</button>)}</div>{note && <p role="alert" className="mt-2 text-danger">{note}</p>}<Crashes /></section>;
 }

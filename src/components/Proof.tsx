@@ -49,7 +49,7 @@ function FanTest() {
     });
     try {
       await Promise.all(Array.from({ length: FANS }, (_, i) => join(i, match.lastSeq)));
-      const started = Date.now(), tick = setInterval(() => setLeft(Math.max(0, SECONDS - Math.round((Date.now() - started) / 1000))), 500);
+      const started = Date.now(), tick = setInterval(() => setLeft(Math.max(1, SECONDS - Math.round((Date.now() - started) / 1000))), 500);
       const pause = (s: number) => new Promise((r) => setTimeout(r, s * 1000));
       await pause(5);
       const unlucky = [...Array(FANS).keys()].sort(() => Math.random() - 0.5).slice(0, CUT);
