@@ -14,6 +14,7 @@ const list = await at('/api/matches');
 check('GET /api/matches includes demo', list.status === 200 && list.body.matches.some((m: any) => m.id === 'demo'), list);
 check('an unknown match is 404', (await at('/api/matches/nope')).status === 404);
 const page = await fetch(base), secure = base.startsWith('https');
+check('the page tells the browser to run only our own code', (page.headers.get('content-security-policy') ?? '').includes("default-src 'self'"));
 check('the page opens', page.status === 200 && (page.headers.get('content-type') ?? '').includes('text/html'), page.status);
 
 const fan = await newFan(base, 'Link Check'), other = await newFan(base, 'Link Check');
