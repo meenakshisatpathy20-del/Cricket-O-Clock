@@ -23,7 +23,7 @@ export function Tour({ canPlay, canCut, onPredict, onPlay, onCut, onTrick }: { c
         <button className={box} onClick={go('trick', onTrick)}>{name(4, 'trick', 'Trick the AI')}</button>
         <Link className={box} href="/proof" onClick={go('proof', () => {})}>{name(5, 'proof', 'See the proof')}</Link>
       </div>
-      {open && <p className="mt-2 text-[13px] leading-5 text-muted">Simulated match, invented players. <b>Pull the plug</b> cuts your signal for 10 seconds, then shows what you missed. <b>Match my TV</b> delays the score to suit a slow stream.</p>}
+      {open && <p className="mt-2 text-[13px] leading-5 text-muted"><b>Pull the plug</b> cuts your signal for 10 seconds, then shows what you missed. <b>Match my TV</b> delays the score to suit a slow stream.</p>}
     </section>
   );
 }

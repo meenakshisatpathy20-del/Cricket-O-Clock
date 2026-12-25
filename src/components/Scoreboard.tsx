@@ -48,8 +48,9 @@ export function Scoreboard({ state, balls, stopped }: { state: MatchState; balls
 
 /** The last balls, under the pinned score. They scroll away with the page, so a small phone keeps more room for reading. */
 export const LastBalls = ({ balls }: { balls: Ball[] }) => (
-  <div className="paint border-b border-line"><div className="wrap">
-      <ol className="flex h-[34px] justify-end gap-[5px] overflow-hidden px-3.5 pb-2" aria-label="Latest balls, oldest first">
+  <div className="paint border-b border-line"><div className="wrap min-[700px]:flex min-[700px]:items-center min-[700px]:justify-between">
+      <p className="whitespace-nowrap px-3.5 pb-1 text-xs min-[700px]:pb-2 min-[700px]:text-sm"><b>Simulated match.</b> Players and balls are generated.</p>
+      <ol className="flex h-[34px] justify-end [@media(max-height:600px)]:hidden gap-[5px] overflow-hidden px-3.5 pb-2" aria-label="Latest balls, oldest first">
         {balls.slice(-12).map((b, i, all) => <li key={b.seq} className={`ball ${kind(b)} ${i < all.length - 10 ? 'max-[479px]:hidden' : ''}`} aria-label={`${ballName(b)}: ${b.isWicket ? 'wicket' : plural(b.totalRuns, 'run')}${b.extraType ? `, ${b.extraType}` : ''}`}>{mark(b)}</li>)}
       </ol>
   </div></div>
@@ -66,7 +67,7 @@ export function Pulse({ state, last }: { state: MatchState; last?: Ball }) {
         <svg viewBox="0 0 120 24" className="ml-auto h-6 w-24 flex-none" aria-hidden="true"><path className="trace" pathLength="100" d="M0 13h18l4-4 4 4h6l4-11 6 20 5-9h20l4-4 4 4h6l4-11 6 20 5-9h20" /></svg>
       </p>
       <div className="h-2.5 overflow-hidden rounded-full ring-1 ring-control" style={{ background: 'var(--b)' }}><div className="h-full border-r-[3px] border-bg transition-[width] duration-500" style={{ width: `${p}%`, background: 'var(--a)' }} /></div>
-      <p className="mt-1 flex justify-between text-[13px] font-bold"><span>{bat.code} {p}%</span><span className="font-medium text-muted">Win chance (estimate)</span><span>{100 - p}% {bowl.code}</span></p>
+      <p className="mt-1 flex justify-between text-[13px] font-bold"><span>{bat.code} {p}%</span><span className="font-medium text-muted">Win chance in this simulation</span><span>{100 - p}% {bowl.code}</span></p>
       {end && <p className="mt-2 text-[15px]">Heading for about <b>{end.runs}/{end.wickets}</b> <span className="text-muted">(estimate)</span></p>}
       {!inn.closed && <p className="mt-2 flex flex-wrap gap-x-4 text-[15px]"><span><b>{st.name}*</b> {st.runs} <span className="text-muted">({st.balls})</span></span><span>{ns.name} {ns.runs} <span className="text-muted">({ns.balls})</span></span><span className="text-muted">{bowler.name} {bowler.wickets}/{bowler.runs}</span><span className="text-muted">Stand {inn.partnership.runs} ({inn.partnership.balls})</span></p>}
       {state.freeHit && !state.result && <p className="mt-2 font-bold text-six">Free hit coming up!</p>}

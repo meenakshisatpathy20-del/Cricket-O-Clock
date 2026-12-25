@@ -10,7 +10,7 @@ import { track } from './Analytics.tsx';
 const FANS = 50, CUT = 10, SECONDS = 20;
 type Light = 'idle' | 'live' | 'cut';
 interface FanLog { seqs: number[]; slowest: number }
-interface Result { balls: number; missed: number; repeated: number; disorder: number; slowest: number; median: number; caughtUp: number }
+interface Result { balls: number; missed: number; repeated: number; disorder: number; slowest: number; median: number; p95: number; p99: number; caughtUp: number; at: string }
 
 export function Proof() {
   return (
@@ -68,7 +68,7 @@ function FanTest() {
         disorder += seqs.filter((q, i) => i > 0 && q < seqs[i - 1]).length;
       }
       const speeds = waits.map((w) => Math.max(0, Math.round(w - offset))).sort((a, b) => a - b);
-      setResult({ balls: logs.reduce((n, l) => n + l.seqs.length, 0), missed, repeated, disorder, slowest: speeds.at(-1) ?? 0, median: speeds[speeds.length >> 1] ?? 0, caughtUp: unlucky.length });
+      setResult({ balls: logs.reduce((n, l) => n + l.seqs.length, 0), missed, repeated, disorder, slowest: speeds.at(-1) ?? 0, median: speeds[speeds.length >> 1] ?? 0, p95: speeds[Math.floor(speeds.length * 0.95)] ?? 0, p99: speeds[Math.floor(speeds.length * 0.99)] ?? 0, at: new Date().toLocaleString(), caughtUp: unlucky.length });
     } catch (e) { setError((e as Error).message); sockets.current.forEach((s) => s?.close()); }
     setLights(Array(FANS).fill('idle')); setLeft(0);
   }
@@ -82,8 +82,8 @@ function FanTest() {
       <div aria-live="polite">
         {error && <p className="mt-3 font-bold text-danger">The test stopped: {error}</p>}
         {result && <><p className={`mt-4 text-lg font-extrabold ${result.missed + result.repeated + result.disorder === 0 ? 'text-four' : 'text-danger'}`}>{result.missed + result.repeated + result.disorder === 0 ? 'Perfect. Every fan got every ball, once, in order.' : 'Not perfect this time. The numbers are below.'}</p>
-          <dl className="mt-2 grid grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-3">{([['Balls delivered', result.balls], ['Missed', result.missed], ['Repeated', result.repeated], ['Out of order', result.disorder], ['Typical delivery', `${result.median} ms`], ['Slowest delivery', `${result.slowest} ms`]] as const).map(([k, v]) => <div key={k}><dt className="text-sm text-muted">{k}</dt><dd className="text-2xl font-extrabold">{v}</dd></div>)}</dl>
-          <p className="mt-2 text-sm text-muted">{result.caughtUp} fans were cut off and caught up. Delivery time is from the ball being bowled to reaching this browser, corrected for clock differences, so treat it as close, not exact.</p></>}
+          <dl className="mt-2 grid grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-3">{([['Balls delivered', result.balls], ['Missed', result.missed], ['Repeated', result.repeated], ['Out of order', result.disorder], ['Typical delivery', `${result.median} ms`], ['95% within', `${result.p95} ms`], ['99% within', `${result.p99} ms`], ['Slowest delivery', `${result.slowest} ms`]] as const).map(([k, v]) => <div key={k}><dt className="text-sm text-muted">{k}</dt><dd className="text-2xl font-extrabold">{v}</dd></div>)}</dl>
+          <p className="mt-2 text-sm text-muted"><b>Live test</b> on {location.host}, {result.at}: {FANS} connections from this browser for {SECONDS} seconds, on the simulated demo match. {result.caughtUp} fans were cut off and caught up. Delivery time is from the ball being bowled to reaching this browser, corrected for clock differences, so treat it as close, not exact.</p></>}
       </div>
     </section>
   );
@@ -125,9 +125,9 @@ function Honesty() {
       {error && !s && <p className="font-bold text-danger">{error}</p>}{!s && !error && <div className="bone h-48" />}
       {s && <><p className="mb-2 text-[15px]">AI right now: <b>{s.ai === 'on' ? 'on' : s.ai === 'paused' ? 'resting after errors, built-in wording is used' : 'off, built-in wording is used'}</b></p>
         <dl>{rows!.map(([k, v]) => <div key={k} className="flex justify-between gap-4 border-t border-line py-2 text-[15px]"><dt>{k}</dt><dd className="font-extrabold">{v}</dd></div>)}</dl>
-        <p className="mt-3 text-[15px]"><b>Chat filter, word rules alone:</b> blocks {s.filter.abuseBlocked} of {s.filter.abuse} abusive test phrases and wrongly blocks {s.filter.fineBlocked} of {s.filter.fine} normal cricket phrases. <span className="text-muted">We tuned the rules on these, so real chat is harder: on 20 abusive phrases they had never seen, the rules alone caught 12, and wrongly blocked 0 of 20 normal ones. That gap is why the AI checks every message too.</span></p></>}
+        <p className="mt-3 text-[15px]"><b>Chat filter, word rules alone:</b> blocks {s.filter.abuseBlocked} of {s.filter.abuse} abusive test phrases and wrongly blocks {s.filter.fineBlocked} of {s.filter.fine} normal cricket phrases. <span className="text-muted">We tuned the rules on these, so real chat is harder: on 30 new insults without swear words, the rules alone caught only 1, and wrongly blocked 1 of 30 normal messages. That gap is why the AI reads every message too.</span></p></>}
     </section>
-    <section className="card"><h2>4. What happens on real phones?</h2><p className="mb-3 mt-1 text-[15px] text-muted">Every browser tells us when it catches up after losing signal, and when the app crashes. We never send a name, email or message.</p>
+    <section className="card"><h2>4. What happens on real phones?</h2><p className="mb-3 mt-1 text-[15px] text-muted">Every browser tells us when it catches up after losing signal, and when the app crashes. We never send a name, email or message. These reports need no login, so they are a hint about real phones, not proof.</p>
       {s && <dl>{[['Catch-ups finished within 3 seconds', n('sync_ok')], ['Catch-ups that took longer', n('sync_slow')], ['Times a phone had to load the match again from the start', n('sync_rebuilt')], ['App crashes reported', n('crash')]].map(([k, v]) => <div key={k} className="flex justify-between gap-4 border-t border-line py-2 text-[15px]"><dt>{k}</dt><dd className="font-extrabold">{v}</dd></div>)}</dl>}
     </section></>
   );
