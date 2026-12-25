@@ -1,82 +1,94 @@
 <div align="center">
 
+[![Cricket O'Clock: never misses a ball, never makes up a number. Three phones show the live match, a view from a seat, and a six hit by a fan](docs/cover.png)](https://13-200-76-138.sslip.io)
+
 # Cricket O'Clock
 
-**It's always cricket o'clock.**
+**It's always cricket o'clock.** Somewhere, right now, a ball is being bowled.
 
-A live cricket match centre that never misses a ball and never makes up a number.
-
-[**Watch the live match**](https://13-200-76-138.sslip.io) · [Architecture](ARCHITECTURE.md) · [Decisions and mistakes](DECISIONS.md) · [Test logins](#test-logins)
+### [▶ Watch the live match](https://13-200-76-138.sslip.io)
 
 [![Tests](https://github.com/meenakshisatpathy20-del/Cricket-O-Clock/actions/workflows/tests.yml/badge.svg)](https://github.com/meenakshisatpathy20-del/Cricket-O-Clock/actions/workflows/tests.yml)
 
+[See the proof](https://13-200-76-138.sslip.io/proof) · [Test logins](#test-logins) · [Architecture](ARCHITECTURE.md) · [Decisions and mistakes](DECISIONS.md)
+
 </div>
 
-![The live match, a view from your own seat, playing a ball yourself, and the AI refusing a trick question](docs/screens.png)
+## The match report
 
-## About
+You're on a train. It's the last over. Nine needed off four.
 
-You're on a train. It's the last over. The signal drops, and when it comes back the score has jumped by nine and you have no idea how.
+The train goes into a tunnel.
 
-I built Cricket O'Clock for that moment. It's a live, ball-by-ball match centre where you can predict the next over, shout with other fans, watch from your own seat, and ask questions about the match. Lose your signal and it tells you exactly what you missed. Ask it something it can't know and it says so.
+When the signal comes back, the match is over. The score has jumped, somebody has won, and you have no idea how. Every cricket fan has lived this one.
 
-It was built solo for the **Krikbuzz Live** brief in the India AI Open 2026 (Full Stack Developer, Build). The countries are real. The players and the match are simulated, so there is always a game on, at any hour.
+I built Cricket O'Clock for the tunnel. It's a live, ball-by-ball match centre that remembers exactly where you were and hands you every ball you missed. While you're here you can call the next over, face a delivery yourself, pick a seat, shout with other fans, and ask the match anything. If it doesn't know, it says so.
 
-**Contents:** [Two-minute tour](#the-two-minute-tour) · [What's inside](#whats-inside) · [How it works](#how-it-works) · [What went wrong](#what-went-wrong) · [Test logins](#test-logins) · [Feature status](#feature-status) · [Run it](#run-it) · [Tests](#tests) · [API](#api) · [AI usage log](#ai-usage-log) · [Known limits](#known-limits) · [What's next](#whats-next)
+It was built solo for the **Krikbuzz Live** brief in the India AI Open 2026 (Full Stack Developer, Build). The countries are real. The players and the matches are simulated, so there is a game on at any hour.
 
-## The two-minute tour
+> **Judging, or just in a hurry?** Open the [live link](https://13-200-76-138.sslip.io) and follow the **Judge tour** under the score. Five taps, two minutes: predict an over, pull the plug, play a ball, trick the AI, see the proof.
 
-Open the [live link](https://13-200-76-138.sslip.io) and follow the **Judge tour** under the score:
+**Scorecard:** [The over](#the-over-six-balls) · [How it works](#how-it-works) · [What went wrong](#what-went-wrong) · [Test logins](#test-logins) · [Feature status](#feature-status) · [Run it](#run-it) · [Tests](#tests) · [API](#api) · [AI usage log](#ai-usage-log) · [Known limits](#known-limits) · [What's next](#whats-next)
 
-1. **Predict an over.** Tap a range, then **Play as a guest**. When the over ends you get your points and a receipt.
-2. **Pull the plug.** We cut your connection for 10 seconds, then tell you what you missed.
-3. **Play this ball.** Face the ball the batter just faced.
-4. **Trick the AI.** Ask who won the 1983 World Cup and watch it refuse.
-5. **See the proof.** Run the 50-fan test from your own browser.
+## The over: six balls
 
-## What's inside
+### Ball 1: lose your signal, not the match
 
-### Lose your signal, not the match
+<p align="center"><img src="docs/plug.gif" width="320" alt="A real recording: the signal drops, a yellow message says we've lost signal, then the match returns with You missed 4 balls, 1 run, 0 wickets, all caught up, nothing lost"></p>
 
-![A saved prediction with its receipt, and the message after a lost connection](docs/live.png)
+That's a real recording, not a mock-up. The signal goes, the clock stops, and ten seconds later: *you missed 4 balls, 1 run, 0 wickets. Nothing lost.*
 
-Every ball has a number. When your phone comes back it says "I last saw ball 1,683", and gets everything after it, in order, once. The yellow message above is that catch-up.
+The trick is an old one: number everything. Every ball gets a number before it is sent. Your phone says "the last one I saw was 1,683" and gets everything after it, in order, once.
 
-Offline, the scorecard, the stadium and even Ask keep working on the phone. Chat and predictions wait and are sent when you return. The server still decides: a prediction that arrives after its over has begun is refused, and you're told why.
+Offline, the scorecard, the stadium and even Ask keep working on the phone. Chat and predictions wait, and are sent when you return. The server still decides: a prediction that arrives after its over has begun is refused, and you're told why.
 
-### Predict the over
+### Ball 2: call the over
 
-Pick 0–5, 6–10 or 11+ before the over starts. The right range is 10 points and the one beside it is 3. Your receipt names the ball it was saved after, so nobody can say you guessed late. Fans in the same stand add their points together in the **Battle of the stands**.
+![Two phones: a saved 6 to 10 prediction with its receipt, and the stadium map with every boundary drawn](docs/ball-2.png)
 
-### Play this ball yourself
+Tight, steady or fireworks? Pick 0–5, 6–10 or 11+ before the first ball. The right range is 10 points and the one beside it is 3. Your receipt names the ball it was saved after, so nobody can say you guessed late.
 
-The batter got out. Could you have done better? You face the same ball, and your timing decides the shot. Then your browser plays out the rest of the match 1,000 times with your shot and 1,000 times with the real one, and shows how far you would have moved the result. Send the exact same ball to a friend and see who wins.
+Fans in the same stand add their points together in the **Battle of the stands**. When two of them call an over exactly, their stand roars.
 
-**If only…** does the same for any ball in the commentary: what if that wicket had been a six?
+### Ball 3: think you'd have hit it?
 
-### Your seat, the scorecard and the proof
+![A phone showing You hit a SIX, and the chance of winning moving from 69% to 75%](docs/ball-3.png)
 
-![The stadium map, the scorecard charts, and the 50-fan test after a run](docs/more.png)
+Everyone on the sofa would have played it better. Here's your chance. You face the same ball, and your timing decides the shot. Then your browser plays out the rest of the match 1,000 times with your shot and 1,000 times with the real one, and shows how far you'd have moved the result.
+
+Send that exact ball to a friend and settle it. **If only…** does the same for any ball in the commentary: what if that wicket had been a six?
+
+### Ball 4: the best seat in the house
+
+![Two phones: the ground seen from a seat in Stand A, and the scorecard charts](docs/ball-4.png)
 
 There are 336 free virtual seats, and the match is drawn from the angle of yours. Up to 20 bots keep a quiet ground company. Each one has "(bot)" in its name, gives up its seat to a real fan and never appears in the ranks.
 
-The **Proof** page lets you check our claims yourself: 50 connections with 10 cut off on purpose, the scorecard rebuilt from every ball, and a live count of AI lines we threw away.
+Bigger screen? You get the whole ground.
 
-### An AI that knows when to stay quiet
+![The match centre on a laptop, with the stadium, the live score and the commentary side by side](docs/desktop.png)
 
-Code works out every number. The AI only chooses the words, and code checks those words before you see them. A line with a wrong name, number or place is thrown away and replaced. For your questions, it may use only a numbered list of facts from the scorebook. If the answer isn't there, you're told so instead of getting a guess.
+### Ball 5: an AI that knows when to leave it
 
-### On a big screen
+![A phone where the question Who won the 1983 World Cup is stamped Not in the scorebook](docs/ball-5.png)
 
-![The match centre on a laptop](docs/desktop.png)
+Good batters know which balls to leave. So does this AI. Code works out every number. The AI only chooses the words, and code checks those words before you see them. A line with a wrong name, number or place is thrown away and replaced.
 
-### Fixing what annoys fans
+Ask a question and it may use only a numbered list of facts from the scorebook. If the answer isn't there, you're told so instead of getting a guess. Go on, try to trick it.
 
-| Common complaint about cricket apps | What we did |
+### Ball 6: don't trust us, test us
+
+![A phone on the Proof page after the 50-fan test: Perfect, every fan got every ball, once, in order](docs/ball-6.png)
+
+Any README can say "fast and accurate". The [Proof page](https://13-200-76-138.sslip.io/proof) lets you check from your own browser: 50 live connections with 10 cut off on purpose, the scorecard rebuilt from every ball, and a live count of AI lines we threw away. Bad results are shown too.
+
+### Over complete: what fans complain about, and what we did
+
+| The complaint | Our answer |
 |---|---|
 | Ads during the big moment | No ads |
 | Alerts that spoil a delayed stream | **Match my TV** holds everything back by up to 90 seconds |
-| "Did I miss a ball?" | Numbered balls and a message saying what you missed |
+| "Did I miss a ball?" | Numbered balls, and a message saying what you missed |
 | AI that invents facts | Every line is checked against the ball |
 | Hard to follow without looking | **Radio mode** speaks every ball, and screen readers hear the big moments |
 
@@ -121,7 +133,7 @@ Built with Next.js, React, TypeScript, Fastify, plain WebSockets, Postgres and R
 
 ## What went wrong
 
-The full list of 48 is in [DECISIONS.md](DECISIONS.md). My favourites:
+Every innings has a few played-and-missed. The full list of 48 is in [DECISIONS.md](DECISIONS.md). My favourites:
 
 - **A player called Will.** "Who will win?" was refused, because the app thought we were asking about him.
 - **An overconfident forecast.** When it said 90%, teams won 71% of the time. It was fitted again on 5,000 simulated matches and is now tested against different ones.
@@ -290,3 +302,13 @@ The main ones: the match is simulated, the win chance is an estimate for our sim
 - A managed database and servers in two zones, before any real launch.
 
 More: [architecture](ARCHITECTURE.md), [design notes](docs/DESIGN.md) and [analytics events](docs/ANALYTICS.md). See [DECISIONS.md](DECISIONS.md) for why it is built this way, what broke, and where AI was and wasn't used.
+
+---
+
+<div align="center">
+
+**That's stumps. But the next match has already started.**
+
+[▶ Take your seat](https://13-200-76-138.sslip.io)
+
+</div>
