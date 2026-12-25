@@ -1,2 +1,4 @@
 import { MatchCentre } from '../components/MatchCentre.tsx';
-export default function Home() { return <MatchCentre matchId="demo" />; }
+import { earlyScore } from '../lib/early.ts';
+export const dynamic = 'force-dynamic';
+export default async function Home() { return <MatchCentre matchId="demo" early={await earlyScore('demo')} />; }

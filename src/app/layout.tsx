@@ -19,8 +19,9 @@ export const metadata: Metadata = {
 };
 export const viewport: Viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover', themeColor: '#0b3222' };
 
-// Daylight is the default. This runs before the first paint, so a fan who chose floodlights never sees a white flash.
-const theme = `try{if(localStorage.getItem('coc:theme')==='night')document.documentElement.classList.remove('daylight')}catch(e){}`;
+// Daylight is the default. This runs before the first paint, so a fan who chose floodlights never sees a white flash,
+// and one who is matching their TV never sees the newest score (.held hides it).
+const theme = `try{if(localStorage.getItem('coc:theme')==='night')document.documentElement.classList.remove('daylight');if(Number(sessionStorage.getItem('coc:delay')))document.documentElement.classList.add('held')}catch(e){}`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

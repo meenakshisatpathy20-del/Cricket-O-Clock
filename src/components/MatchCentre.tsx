@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { ChartNoAxesColumn, CircleUserRound, Contrast, MessageCircle, MessageCircleQuestion, ScrollText } from 'lucide-react';
-import type { Ball } from '../shared/types.ts';
+import type { Ball, MatchState } from '../shared/types.ts';
 import { FIXTURES, TEAMS } from '../shared/teams.ts';
 import { currentInnings } from '../engine/rules.ts';
 import { TIMING } from '../engine/ifonly.ts';
@@ -38,7 +38,7 @@ type Scene = (typeof SCENES)[number][0];
 type Tab = (typeof TABS)[number][0];
 const STATUS: Record<View['status'], string> = { loading: 'Connecting', live: 'Live', syncing: 'Catching up', reconnecting: 'No signal', offline: 'Offline', error: 'Not found' };
 
-export function MatchCentre({ matchId }: { matchId: string }) {
+export function MatchCentre({ matchId, early }: { matchId: string; early: MatchState | null }) {
   const feed = useMemo(() => new MatchFeed(matchId), [matchId]);
   const view = useSyncExternalStore(feed.subscribe, feed.snapshot, feed.snapshot);
   const session = useSession();
@@ -57,7 +57,8 @@ export function MatchCentre({ matchId }: { matchId: string }) {
   useEffect(() => { if (inn) sketch.current?.setTeams(inn.team, inn.bowlingTeam); }, [inn?.team, inn?.bowlingTeam, ready]);
 
   // Wide screens show the pitch all the time, so the second view starts as the stadium.
-  useEffect(() => { if (matchMedia('(min-width: 900px)').matches) setScene('stadium'); }, []);
+  const [wide, setWide] = useState(false);
+  useEffect(() => { const m = matchMedia('(min-width: 900px)'), look = () => setWide(m.matches); look(); if (m.matches) setScene('stadium'); m.addEventListener('change', look); return () => m.removeEventListener('change', look); }, []);
   const mySeat = view.seats.find((s) => s.userId === session?.user.id)?.seat ?? '';
 
   // A new ball arrived live: act it out, and tell screen readers about the big moments only.
@@ -149,13 +150,15 @@ export function MatchCentre({ matchId }: { matchId: string }) {
         </div>
       </div></div>
       <header className="board paint">
-        {state ? <Scoreboard state={state} balls={balls} stopped={cut} /> : <div className="wrap flex h-[137px] items-center justify-between p-3.5" aria-label="Loading the score"><div className="grid gap-2"><div className="bone h-4 w-32" /><div className="bone h-10 w-40" /><div className="bone h-4 w-48" /></div><div className="bone size-24 !rounded-full" /></div>}
+        {state ? <Scoreboard state={state} balls={balls} stopped={cut} /> : early ? <div className="early"><Scoreboard state={early} balls={[]} stopped /><noscript><p className="wrap px-3.5 pb-2 text-sm">This was the score when the page opened. Switch on JavaScript to follow it live.</p></noscript></div> : <div className="wrap flex h-[137px] items-center justify-between p-3.5" aria-label="Loading the score"><div className="grid gap-2"><div className="bone h-4 w-32" /><div className="bone h-10 w-40" /><div className="bone h-4 w-48" /></div><div className="bone size-24 !rounded-full" /></div>}
         <div role="status">
           {cut && <p className="bg-six px-3.5 py-2 text-[15px] font-bold text-on-accent">{status === 'offline' ? 'You’re offline.' : 'Hold on, we’ve lost signal.'} {state ? `This is the score ${view.savedAt && !view.fresh ? `saved at ${new Date(view.savedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : 'at the last ball you saw'}. We’ll catch you up. Predict or chat now: it waits on this phone and is sent when you’re back.` : 'We’ll keep trying.'}</p>}
           {!cut && view.missed && view.missed.balls > 0 && <p className="bg-six px-3.5 py-2 text-[15px] font-bold text-on-accent">You missed {plural(view.missed.balls, 'ball')}: {plural(view.missed.runs, 'run')}, {plural(view.missed.wickets, 'wicket')}. All caught up{view.caughtUp ? ` in ${seconds(view.caughtUp.ms)}` : ''}, nothing lost.</p>}
           {!cut && notice && <p className="bg-ink px-3.5 py-2 text-[15px] font-bold text-bg">{notice}</p>}
         </div>
       </header>
+      {/* On a phone the next prediction sits right under the score, so both show without scrolling. */}
+      {tab === 'Live' && !wide && <div className="wrap px-3.5 pt-2.5 min-[900px]:hidden">{state ? <Predict compact matchId={matchId} state={state} view={view} delayed={delay > 0} glow={glow} onLogin={() => setLogin(true)} /> : <div className="bone h-[152px]" />}</div>}
       <div className="wrap" ref={extras}>
         <Tour canPlay={Boolean(playable)} canCut={status === 'live'} onPredict={toPredict} onPlay={() => setBatting(playable)} onCut={() => feed.unplug(10)} onTrick={() => { go('Ask'); setTrick(true); }} />
         <Ribbon view={view} />
@@ -177,7 +180,7 @@ export function MatchCentre({ matchId }: { matchId: string }) {
         </div>
         <div className="min-h-[60dvh] min-w-0 px-3.5 pb-6 pt-3">
           {!state ? <div className="grid gap-3"><div className="bone h-32" />{[1, 2, 3, 4].map((i) => <div key={i} className="bone h-10" />)}</div> : <>
-            {tab === 'Live' && <><Predict matchId={matchId} state={state} view={view} delayed={delay > 0} glow={glow} onLogin={() => setLogin(true)} />{state.innings === 2 && <FansPlayer matchId={matchId} state={state} view={view} onLogin={() => setLogin(true)} />}<Feed balls={balls} blocked={view.blocked} summaries={view.summaries} cycle={state.cycle} onReplay={replay} onIfOnly={setChanged} /></>}
+            {tab === 'Live' && <>{wide && <Predict matchId={matchId} state={state} view={view} delayed={delay > 0} glow={glow} onLogin={() => setLogin(true)} />}{state.innings === 2 && <FansPlayer matchId={matchId} state={state} view={view} onLogin={() => setLogin(true)} />}<Feed balls={balls} blocked={view.blocked} summaries={view.summaries} cycle={state.cycle} onReplay={replay} onIfOnly={setChanged} /></>}
             {tab === 'Card' && <><Scorecard state={state} balls={balls} /><FansPlayer matchId={matchId} state={state} view={view} onLogin={() => setLogin(true)} /></>}
             {tab === 'Chat' && <Chat matchId={matchId} messages={view.chat} live={status === 'live'} onLogin={() => setLogin(true)} />}
             {tab === 'Ask' && <Ask matchId={matchId} view={view} delayed={delay > 0} trick={trick} onTrick={() => setTrick(false)} />}
