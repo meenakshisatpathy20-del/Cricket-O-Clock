@@ -12,7 +12,8 @@ export const config = {
   ballIntervalMs: num(e.BALL_INTERVAL_MS, 2500),
   maxOvers: num(e.MATCH_OVERS, 10),
   /** Newest balls kept in memory and sent to a returning fan: more than an hour of play. */
-  replayLimit: 1500,
+  /** Balls kept in memory for fast catch-ups. Older ones are read from the database. */
+  replayLimit: num(e.REPLAY_LIMIT, 1500),
   /** The two shared logins in the README, for judges. Off unless asked for. */
   testLogins: e.TEST_LOGINS === 'on',
   /** Background fans in the always-live match, each marked "(bot)". 0 turns them off. */

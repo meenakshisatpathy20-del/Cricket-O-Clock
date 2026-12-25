@@ -14,6 +14,9 @@ interface Room { streamId: string; state: MatchState; last: number; recent: Ball
 interface Fan { socket: WebSocket; last: number; alive: boolean }
 
 const SLOW_FAN_BYTES = 4_000_000;
+/** About 14 hours of balls. Further back than this, a fan starts again from the current match. */
+const LONGEST_REPLAY = 20_000, PAGE = 500;
+let longReplays = 0;
 const rooms = new Map<string, Room>();
 const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 });
 const serverId = randomUUID();
@@ -97,8 +100,42 @@ export async function handleUpgrade(req: IncomingMessage, socket: Duplex, head: 
   // before it is sent, so the database knows. Twice, because a check already running may have started too early.
   for (let i = 0; i < 2 && Number(since) > r.last; i++) await catchUp(id).catch(() => {});
   if (socket.destroyed) return;
-  wss.handleUpgrade(req, socket, head, (ws) => join(r, ws, since));
+  wss.handleUpgrade(req, socket, head, (ws) => {
+    const asked = Number(since), oldest = r.recent[0]?.seq ?? 1;
+    if (Number.isInteger(asked) && asked > 0 && asked < oldest - 1 && r.last - asked <= LONGEST_REPLAY) longJoin(id, r, ws, asked).catch((err) => { console.error('Long replay failed:', err.message); ws.terminate(); });
+    else join(r, ws, since);
+  });
 }
+
+/**
+ * For a fan away so long that memory no longer holds their next ball. Pages come from the database, one at a time and only
+ * as fast as the fan can take them. Once they reach the balls we hold, attach() finishes in one step like any other join.
+ */
+async function longJoin(id: string, r: Room, socket: WebSocket, since: number) {
+  const open = () => socket.readyState === WebSocket.OPEN;
+  socket.on('error', () => socket.terminate());
+  while (longReplays >= 4 && open()) await new Promise((done) => setTimeout(done, 100));
+  longReplays++;
+  try {
+    let page = await ballsAfter(id, since, PAGE);
+    // Deleted after 14 days, so this fan can't have them all: tell them to start again.
+    if (page[0]?.seq !== since + 1) return join(r, socket, String(since));
+    socket.send(JSON.stringify(welcome(r, r.last - since)));
+    for (let at = since; ;) {
+      for (const ball of page.slice(0, -1)) socket.send(JSON.stringify(ball));
+      const sent = new Promise<void>((done, fail) => socket.send(JSON.stringify(page.at(-1)), (err) => (err ? fail(err) : done())));
+      const stuck = setTimeout(() => socket.terminate(), 30_000);
+      await sent.catch(() => {}).finally(() => clearTimeout(stuck));
+      if (!open()) return;
+      at = page.at(-1)!.seq;
+      if (at >= (r.recent[0]?.seq ?? 1) - 1) return attach(r, socket, at);
+      page = await ballsAfter(id, at, PAGE);
+      if (!open()) return;
+      if (page[0]?.seq !== at + 1) return socket.terminate();
+    }
+  } finally { longReplays--; }
+}
+const welcome = (r: Room, replaying: number, reset = false, truncated = false) => ({ type: 'welcome', now: Date.now(), streamId: r.streamId, lastSeq: r.last, replaying, reset, truncated, state: r.state });
 
 /**
  * The whole join runs in one go with nothing awaited, so no live ball can slip in between
@@ -109,17 +146,20 @@ function join(r: Room, socket: WebSocket, sinceText: string | null) {
   // A nonsense or future number would leave a fan waiting forever, so start them again from the oldest ball we hold.
   const reset = !Number.isInteger(asked) || asked < 0 || asked > r.last;
   const since = reset ? 0 : asked;
-  const missed = r.recent.filter((b) => b.seq > since);
   const oldest = r.recent[0]?.seq ?? 1;
+  socket.on('error', () => socket.terminate());
+  socket.send(JSON.stringify(welcome(r, r.recent.filter((b) => b.seq > since).length, reset, since > 0 && oldest > since + 1)));
+  attach(r, socket, since);
+}
+/** Sends every ball we hold after `since` and joins the live list. Nothing awaited here either. */
+function attach(r: Room, socket: WebSocket, since: number) {
   const fan: Fan = { socket, last: r.last, alive: true };
-  socket.send(JSON.stringify({ type: 'welcome', now: Date.now(), streamId: r.streamId, lastSeq: r.last, replaying: missed.length, reset, truncated: since > 0 && oldest > since + 1, state: r.state }));
-  for (const ball of missed) socket.send(JSON.stringify(ball));
+  for (const ball of r.recent) if (ball.seq > since) socket.send(JSON.stringify(ball));
   r.fans.add(fan);
   socket.on('pong', () => { fan.alive = true; });
   // The browser cannot send protocol pings, so it sends a small message to test a connection after waking up.
   socket.on('message', () => { fan.alive = true; push(fan, '{"type":"pong"}'); });
   socket.on('close', () => r.fans.delete(fan));
-  socket.on('error', () => socket.terminate());
 }
 
 function checkHeartbeats() {

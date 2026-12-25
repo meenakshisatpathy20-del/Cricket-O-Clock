@@ -38,6 +38,8 @@ export interface View {
   /** How the last reconnect went: balls caught up, and the time from starting to connect until live again. */
   caughtUp: { balls: number; ms: number } | null;
 }
+/** About an hour of balls. A phone away for longer opens the current match in full instead of replaying them all. */
+const LONGEST_REPLAY = 1500;
 interface Welcome { type: 'welcome'; now: number; streamId: string; lastSeq: number; replaying: number; reset: boolean; truncated: boolean }
 
 /** How long a live connection may take to open before we fetch balls the ordinary way. */
@@ -109,7 +111,7 @@ export class MatchFeed {
       const page = await api<{ state: MatchState; summaries: InningsSummary[]; results: PastResult[] }>(`/api/matches/${this.matchId}`);
       if (!this.running || this.unplugged || turn !== this.turn) return;
       // First visit: begin from an empty scorecard and ask for every ball of this match.
-      if (!this.view.state || this.view.state.cycle < page.state.cycle - 1) this.begin(page.state);
+      if (!this.view.state || page.state.seq - this.view.state.seq > LONGEST_REPLAY) this.begin(page.state);
       // With a TV delay, results and summaries the fan hasn't reached yet wait their turn.
       const at = this.view.state, seen = (cycle: number, innings: number) => !this.delay || !at || cycle < at.cycle || (cycle === at.cycle && (innings < at.innings || Boolean(at.result)));
       page.summaries.filter((s) => !seen(s.cycle, s.innings)).forEach((s) => this.hold({ type: 'innings_summary', ...s }, s.ts));

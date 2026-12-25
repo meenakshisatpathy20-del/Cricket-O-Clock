@@ -21,6 +21,7 @@ import { publish, redisReady } from './bus.ts';
 import { config } from './config.ts';
 import { room, viewers } from './hub.ts';
 import { isTestLogin, TEST_ADMIN_BALLS } from './testlogins.ts';
+import { source } from './source.ts';
 import { failedLogins, waitTime, waitToSpend } from './limits.ts';
 import { simulate } from './play.ts';
 import { isPushAddress, pushKey, removePush, savePush } from './push.ts';
@@ -107,7 +108,7 @@ export function addApi(app: FastifyInstance) {
     const team = (code: string) => ({ code, name: TEAMS[code].name, flag: TEAMS[code].flag });
     const left = s.maxOvers * 6 - inn.legal;
     return {
-      id, title: MATCHES.find((m) => m.id === id)!.title, status: id === 'demo' ? 'live' : s.result ? 'finished' : 'live', simulated: true, format: `T${s.maxOvers}`,
+      id, title: MATCHES.find((m) => m.id === id)!.title, status: id === 'demo' ? 'live' : s.result ? 'finished' : 'live', simulated: source.simulated, format: `T${s.maxOvers}`,
       teams: [team(s.inns[0].team), team(s.inns[0].bowlingTeam)], batting: inn.team, innings: s.innings, score: scoreOf(inn), target: s.target,
       firstInnings: s.inns[1] ? scoreOf(s.inns[0]) : null, requiredRate: s.target && !s.result && left > 0 ? runRate(s.target - inn.runs, left) : null,
       winChance: winChance(s), pulse: matchPulse(s, last?.runs, last?.isWicket), result: s.result, nextOver: nextOver(s), ballsToLock: ballsToLock(s), lastSeq: r.last, streamId: r.streamId, viewers: viewers(id),

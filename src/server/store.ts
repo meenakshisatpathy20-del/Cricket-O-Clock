@@ -2,7 +2,8 @@
 import { hideSecrets } from './redact.ts';
 import { and, asc, desc, eq, gt, lt, or, sql } from 'drizzle-orm';
 import { applyBall, bucketOf, currentInnings, isLegal, newMatch, prepare, replay, runRate, scoreOf, toOvers } from '../engine/rules.ts';
-import { nextBall, type Outcome } from '../engine/simulator.ts';
+import type { Outcome } from '../engine/simulator.ts';
+import { source } from './source.ts';
 import { openOver } from '../engine/predictions.ts';
 import type { FanStats } from '../engine/badges.ts';
 import { mostVoted } from '../engine/impact.ts';
@@ -33,9 +34,10 @@ export function toBall(r: BallRow): Ball {
 export const getMatch = async (id: string) => (await db.select().from(t.matches).where(eq(t.matches.id, id)))[0] ?? null;
 
 /** Newest balls after `since`, oldest first. */
+/** Oldest first. From 0 it is the newest page, for someone just arriving. From any other number it is the page that follows, so asking again and again misses nothing. */
 export async function ballsAfter(matchId: string, since: number, limit = config.replayLimit): Promise<Ball[]> {
-  const rows = await db.select().from(t.balls).where(and(eq(t.balls.matchId, matchId), gt(t.balls.seq, since))).orderBy(desc(t.balls.seq)).limit(limit);
-  return rows.reverse().map(toBall);
+  const rows = await db.select().from(t.balls).where(and(eq(t.balls.matchId, matchId), gt(t.balls.seq, since))).orderBy(since ? asc(t.balls.seq) : desc(t.balls.seq)).limit(limit);
+  return (since ? rows : rows.reverse()).map(toBall);
 }
 export const cycleBalls = async (matchId: string, cycle: number): Promise<Ball[]> =>
   (await db.select().from(t.balls).where(and(eq(t.balls.matchId, matchId), eq(t.balls.cycle, cycle))).orderBy(asc(t.balls.seq))).map(toBall);
@@ -54,7 +56,8 @@ export async function bowl(matchId: string, opts: { forced?: Outcome; minGapMs?:
     const now = (await tx.execute<{ now: string }>(sql`select clock_timestamp()::text as now`)).rows.map((r) => new Date(r.now))[0];
     if (opts.minGapMs && match.lastBallAt && now.getTime() - match.lastBallAt.getTime() < opts.minGapMs) return null;
 
-    const facts = nextBall(match.state, Math.random, opts.forced);
+    const facts = await source.next(match.state, opts.forced);
+    if (!facts) return null;
     const state = applyBall(match.state, facts);
     const inn = currentInnings(state);
     const [row] = await tx.insert(t.balls).values({

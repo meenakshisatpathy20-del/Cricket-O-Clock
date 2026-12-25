@@ -43,7 +43,7 @@ const fakeAi = createServer(async (req, res) => {
 
 function start(port: number) {
   const child = spawn('node', ['--import', 'tsx', 'src/server/index.ts'], {
-    env: { ...process.env, NODE_ENV: 'production', IP_HEADER: 'x-test-ip', WEB: 'off', PORT: String(port), DATABASE_URL: DB, REDIS_URL: REDIS, JWT_SECRET: 'test-secret-that-is-long-enough-for-hs256', TEST_LOGINS: 'on', ADMIN_EMAIL: 'boss@example.com', ADMIN_PASSWORD: 'boss-password', AI_PROVIDER: 'openai', AI_BASE_URL: 'http://localhost:3910', AI_API_KEY: 'fake', AI_MODEL: 'used-up,fake,used-up', AI_DAILY_LIMIT: '1000000', SIM_BALLS_PER_MINUTE: '1000000', BALL_INTERVAL_MS: '1000' },
+    env: { ...process.env, NODE_ENV: 'production', IP_HEADER: 'x-test-ip', REPLAY_LIMIT: '200', WEB: 'off', PORT: String(port), DATABASE_URL: DB, REDIS_URL: REDIS, JWT_SECRET: 'test-secret-that-is-long-enough-for-hs256', TEST_LOGINS: 'on', ADMIN_EMAIL: 'boss@example.com', ADMIN_PASSWORD: 'boss-password', AI_PROVIDER: 'openai', AI_BASE_URL: 'http://localhost:3910', AI_API_KEY: 'fake', AI_MODEL: 'used-up,fake,used-up', AI_DAILY_LIMIT: '1000000', SIM_BALLS_PER_MINUTE: '1000000', BALL_INTERVAL_MS: '1000' },
   });
   child.stderr.on('data', (d) => logs.push(String(d)));
   servers.push(child);
@@ -212,6 +212,22 @@ describe('M2 and M3 live feed', () => {
     await pool.end();
     // Both servers find those balls in the database within a second. Wait, or the next test starts from an old score.
     for (const s of [A, B]) await until('caught up', async () => (await call(s, '/api/matches/practice')).body.match.lastSeq >= last);
+  });
+  it('gives every ball to a fan who was away longer than the server\'s memory, while new ones keep arriving', async () => {
+    // The servers in this test remember 200 balls. This fan is more than 400 behind.
+    const from = (await practice()).lastSeq;
+    for (let i = 0; i < 8; i++) await sim('1', 50);
+    const c = await Client.open(B, 'practice', from), more = sim('2', 30);
+    await more; const end = (await practice()).lastSeq;
+    await until('all balls', async () => c.last >= end);
+    expect(end - from).toBeGreaterThanOrEqual(430);
+    expect(problems([from, ...c.balls.map((b) => b.seq)])).toEqual([]);
+    expect(c.of('welcome')[0]).toMatchObject({ reset: false, truncated: false });
+    c.close();
+    // The same balls by ordinary requests, a page at a time.
+    const paged: number[] = [];
+    for (let at = from; at < end;) { const { balls } = (await call(A, `/api/matches/practice/balls?since=${at}`)).body; expect(balls.length).toBeLessThanOrEqual(200); paged.push(...balls.map((b: Ball) => b.seq)); at = balls.at(-1).seq; }
+    expect(problems([from, ...paged])).toEqual([]);
   });
   it('starts a fan again when their number is from the future', async () => {
     const c = await Client.open(A, 'demo', 99_999_999);
