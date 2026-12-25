@@ -16,6 +16,7 @@
     "test:contract": "vitest run --project contract",
     "test:live": "tsx tests/live.ts",
     "test:load": "tsx tests/load.ts",
+    "test:outage": "tsx tests/outage.ts",
     "eval": "tsx tests/eval.ts",
     "eval:ai": "tsx tests/eval-ai.ts"
   },

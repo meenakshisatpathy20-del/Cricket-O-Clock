@@ -24,7 +24,8 @@ const bad = logs.flatMap((l, i) => [...problems([start, ...l]), ...((l.at(-1) ??
 const welcome = (c: Client) => c.of('welcome')[0];
 const offset = Math.min(...history.flat().map((c) => c.welcomedAt - welcome(c).now));
 const s = history.flat().flatMap((c) => c.arrived.slice(welcome(c).replaying)).map((v) => Math.max(0, v - offset)).sort((a, b) => a - b), pct = (p: number) => Math.round(s[Math.min(s.length - 1, Math.floor(s.length * p))]);
+console.log(`${new Date().toISOString()} ${base}, ${SECONDS} seconds`);
 console.log(`${FANS} fans, ${CUT} cut off and returned, ${logs.flat().length} deliveries`);
 console.log(`Problems (missed, repeated or out of order): ${bad.length}`, bad.slice(0, 5));
-console.log(`Delivery time: middle ${pct(0.5)} ms, 95% within ${pct(0.95)} ms, slowest ${pct(1)} ms`);
+console.log(`Delivery time: middle ${pct(0.5)} ms, 95% within ${pct(0.95)} ms, 99% within ${pct(0.99)} ms, slowest ${pct(1)} ms`);
 process.exit(bad.length || pct(1) > 1000 ? 1 : 0);

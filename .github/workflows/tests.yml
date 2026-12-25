@@ -73,5 +73,15 @@ jobs:
         run: |
           (sleep 25; docker compose -f deploy/docker-compose.yml kill app1) &
           NODE_EXTRA_CA_CERTS=/tmp/ca.crt SECONDS_LIVE=50 npm run test:live -- https://localhost
+      - name: A copy of the database can be put back
+        run: |
+          docker compose -f deploy/docker-compose.yml up -d --wait app1
+          export NODE_EXTRA_CA_CERTS=/tmp/ca.crt
+          last() { curl -fsS --cacert /tmp/ca.crt https://localhost/api/matches/demo | node -pe 'JSON.parse(require("fs").readFileSync(0)).match.lastSeq'; }
+          before=$(last); bash deploy/backup.sh
+          docker compose -f deploy/docker-compose.yml exec -T db psql -U cricket cricket -c 'truncate balls, matches cascade'
+          bash deploy/backup.sh restore "$(cd deploy && ls backups/*.sql.gz)"
+          after=$(last); echo "Ball $before before, ball $after after"; [ "$after" -ge "$before" ]
+          curl -fsS --cacert /tmp/ca.crt https://localhost/api/matches/demo/verify
       - if: failure()
         run: docker compose -f deploy/docker-compose.yml logs --tail 40
