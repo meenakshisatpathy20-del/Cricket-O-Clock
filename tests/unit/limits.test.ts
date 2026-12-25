@@ -1,8 +1,13 @@
 import { expect, it } from 'vitest';
 import { ALL_SEATS, nearestFree, seatId } from '../../src/shared/seats.ts';
 process.env.DATABASE_URL ??= 'postgres://unused/unused';
-const { waitToSpend } = await import('../../src/server/limits.ts');
+const { openedSoFar, waitToSpend } = await import('../../src/server/limits.ts');
 
+it('opens a small daily AI allowance bit by bit, so some is left at any hour', () => {
+  const at = (h: number) => openedSoFar(197, Date.UTC(2026, 11, 26, h));
+  expect([at(0), at(12), at(18)]).toEqual([49, 123, 160]);
+  expect(openedSoFar(197, Date.UTC(2026, 11, 26, 23, 59, 59))).toBeLessThanOrEqual(197);
+});
 it('stops an admin bowling too many balls in a minute', () => {
   expect(waitToSpend('a', 130, 200, 60_000, 0)).toBe(0);
   expect(waitToSpend('a', 71, 200, 60_000, 1000)).toBe(59_000);

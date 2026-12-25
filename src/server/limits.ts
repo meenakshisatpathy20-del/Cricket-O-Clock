@@ -33,12 +33,20 @@ export function waitToSpend(key: string, amount: number, limit: number, windowMs
   recent.push({ at: now, amount });
   return 0;
 }
+/** Uses that may be spent by now: a quarter at once, the rest opened evenly through the day (UTC). So a small allowance can't be gone by breakfast. */
+export const openedSoFar = (limit: number, now = Date.now()) => Math.floor(limit * (0.25 + 0.75 * ((now % 86_400_000) / 86_400_000)));
 let today = '';
 const used = new Map<string, number>();
 /** Counts one use today and says whether it is still within the limit. One number, however large the limit is. */
-export async function withinDailyLimit(name: string, limit: number): Promise<boolean> {
+export async function withinDailyLimit(name: string, limit: number, paced = false): Promise<boolean> {
   const day = new Date().toISOString().slice(0, 10);
   if (day !== today) { today = day; used.clear(); }
+  if (paced) {
+    // Look first, so being told to wait costs nothing.
+    let n = used.get(name) ?? 0;
+    if (redis && redisReady()) { try { n = Number(await redis.get(`coc:day:${name}:${day}`)); } catch { /* use memory */ } }
+    if (n >= openedSoFar(limit)) return false;
+  }
   const mine = (used.get(name) ?? 0) + 1;
   used.set(name, mine);
   if (redis && redisReady()) {

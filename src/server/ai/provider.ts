@@ -31,7 +31,7 @@ type Job = keyof typeof SHARE;
 /** Asks for a JSON object. Throws on timeout, error, limit or bad JSON; every caller has a fallback. */
 export async function askJson<T>(system: string, user: string, timeoutMs: number, maxTokens = 500, job: Job = 'ask'): Promise<T> {
   if (aiStatus() !== 'on') throw new Error('AI is not available');
-  if (!await withinDailyLimit(`ai-${job}`, Math.floor(config.ai.dailyLimit * SHARE[job]))) throw new LimitError('Daily AI limit reached');
+  if (!await withinDailyLimit(`ai-${job}`, Math.floor(config.ai.dailyLimit * SHARE[job]), job === 'lines')) throw new LimitError('Daily AI limit reached');
   // The last model is kept for Ask and chat: commentary never touches it, so a fan's question doesn't have to queue.
   const order = models.length === 1 ? models : job === 'lines' ? models.slice(0, -1) : [models.at(-1)!, ...(job === 'chat' && moderator ? [moderator] : []), ...models.slice(0, -1)];
   try {

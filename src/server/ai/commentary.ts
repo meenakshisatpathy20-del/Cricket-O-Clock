@@ -40,6 +40,9 @@ export const setWatched = (fn: () => boolean) => { watched = fn; };
 
 /** When the requests ran out, don't make fans wait for an AI line that isn't coming. */
 let spentUntil = 0;
+/** While requests are short, only big moments get a fresh line. The rest use the library. */
+let scarceUntil = 0;
+const isBig = (b: Ball) => b.isWicket || b.runs >= 4;
 
 async function send(ball: Ball, text: string, source: 'ai' | 'reused' | 'template', blocked = false) {
   await saveCommentary(ball.matchId, ball.seq, text, source, blocked);
@@ -64,6 +67,7 @@ export async function startCommentary() {
 export function queueCommentary(ball: Ball) {
   // With nobody watching, a new line would cost money to talk to an empty ground. A reused one is free.
   if (!watched() || aiStatus() !== 'on' || Date.now() < spentUntil) return later(ball);
+  if (Date.now() < scarceUntil && !isBig(ball)) return later(ball);
   waiting.push(ball);
   if (waiting.length > 12) later(waiting.shift()!);
   void work();
@@ -84,7 +88,7 @@ async function work(): Promise<void> {
       count('commentary_ai');
     }
   } catch (err) {
-    if (err instanceof LimitError) { spentUntil = Date.now() + 60_000; batch.push(...waiting.splice(0)); }
+    if (err instanceof LimitError) { spentUntil = Date.now() + 60_000; scarceUntil = Date.now() + 900_000; batch.push(...waiting.splice(0)); }
     batch.forEach((b) => later(b));
   } finally {
     busy = false;
