@@ -2,7 +2,7 @@
 // Pick a free seat, then watch the live match from it.
 import { useEffect, useRef, useState } from 'react';
 import { currentInnings } from '../engine/rules.ts';
-import { landing, nearestFree, PER_ROW, ROWS, seatId, seatName, standAt, STANDS } from '../shared/seats.ts';
+import { isBot, landing, nearestFree, PER_ROW, ROWS, seatId, seatName, standAt, STANDS } from '../shared/seats.ts';
 import type { MatchState } from '../shared/types.ts';
 import { api, ApiError } from '../lib/api.ts';
 import type { View } from '../lib/feed.ts';
@@ -38,7 +38,7 @@ export function MySeat({ matchId, state, view, mySeat, stand, setStand, userId, 
       </section>
     );
   }
-  const taken = new Map(view.seats.map((s) => [s.seat, s])), instead = lost && nearestFree(lost, view.seats.filter((s) => !s.bot).map((s) => s.seat));
+  const taken = new Map(view.seats.map((s) => [s.seat, s])), instead = lost && nearestFree(lost, view.seats.filter((s) => !isBot(s)).map((s) => s.seat));
   return (
     <section className="px-3.5 pt-2" aria-labelledby="seat-title">
       <h2 id="seat-title">Pick your seat</h2>
@@ -48,7 +48,7 @@ export function MySeat({ matchId, state, view, mySeat, stand, setStand, userId, 
         {Array.from({ length: ROWS }, (_, i) => ROWS - 1 - i).map((row) => (
           <div key={row} className="grid grid-cols-7 gap-1.5">{Array.from({ length: PER_ROW }, (_, num) => {
             const id = seatId({ stand: STANDS.indexOf(stand), row, num }), who = taken.get(id), mine = id === mySeat, hint = id === instead;
-            return <button key={id} className={`grid min-h-11 place-items-center rounded-t-xl rounded-b-md border text-sm font-bold ${mine ? 'border-ink bg-ink text-bg' : who ? `border-line bg-raised text-muted ${who.bot ? 'border-dashed !border-control' : ''}` : hint ? 'border-[3px] border-six bg-surface' : 'border-control bg-surface'}`} disabled={Boolean(who && !who.bot) || Boolean(busy)} onClick={() => take(id)} aria-label={`${who && !mine ? who.name.slice(0, 2) : `${row + 1}-${num + 1}`}: row ${row + 1}, seat ${num + 1}${mine ? ', your seat' : who ? who.bot ? `, kept warm by ${who.name}, free for you` : `, taken by ${who.name}` : hint ? ', the closest free seat' : ', free'}`}>{busy === id ? '…' : who && !mine ? who.name.slice(0, 2) : `${row + 1}-${num + 1}`}</button>;
+            return <button key={id} className={`grid min-h-11 place-items-center rounded-t-xl rounded-b-md border text-sm font-bold ${mine ? 'border-ink bg-ink text-bg' : who ? `border-line bg-raised text-muted ${isBot(who) ? 'border-dashed !border-control' : ''}` : hint ? 'border-[3px] border-six bg-surface' : 'border-control bg-surface'}`} disabled={Boolean(who && !isBot(who)) || Boolean(busy)} onClick={() => take(id)} aria-label={`${who && !mine ? who.name.slice(0, 2) : `${row + 1}-${num + 1}`}: row ${row + 1}, seat ${num + 1}${mine ? ', your seat' : who ? isBot(who) ? `, kept warm by ${who.name}, free for you` : `, taken by ${who.name}` : hint ? ', the closest free seat' : ', free'}`}>{busy === id ? '…' : who && !mine ? who.name.slice(0, 2) : `${row + 1}-${num + 1}`}</button>;
           })}</div>
         ))}
       </div>

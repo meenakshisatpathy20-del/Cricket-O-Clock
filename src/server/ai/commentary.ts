@@ -41,16 +41,17 @@ export const setWatched = (fn: () => boolean) => { watched = fn; };
 /** When the requests ran out, don't make fans wait for an AI line that isn't coming. */
 let spentUntil = 0;
 
-async function send(ball: Ball, text: string, source: 'ai' | 'reused' | 'blocked') {
-  await saveCommentary(ball.matchId, ball.seq, text, source);
+async function send(ball: Ball, text: string, source: 'ai' | 'reused' | 'template', blocked = false) {
+  await saveCommentary(ball.matchId, ball.seq, text, source, blocked);
+  if (blocked) await publish('event', { type: 'line_blocked', matchId: ball.matchId, ballSeq: ball.seq });
   await publish('event', { type: 'commentary_update', matchId: ball.matchId, ballSeq: ball.seq, commentary: text, source });
 }
 /** An earlier AI line if one fits this ball. If not, the built-in line it already has stays. */
 async function fallBack(ball: Ball, blocked: boolean) {
-  const text = reuse(ball) ?? (blocked ? ball.commentary : null);
+  const reused = reuse(ball), text = reused ?? (blocked ? ball.commentary : null);
   if (!text) { count('commentary_failed'); return; }
   // Fans see when the fact check stopped an AI line, not only a counter on the Proof page.
-  await send(ball, text, blocked ? 'blocked' : 'reused');
+  await send(ball, text, reused ? 'reused' : 'template', blocked);
   count('commentary_reused');
 }
 const later = (ball: Ball, blocked = false) => void fallBack(ball, blocked).catch((err) => console.error('Reused line not saved:', err.message));

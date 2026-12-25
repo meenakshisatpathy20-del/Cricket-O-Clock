@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Flag, Mic, Send } from 'lucide-react';
 import { buildFacts } from '../server/ai/facts.ts';
 import { matchFacts, REFUSAL } from '../server/ai/match-facts.ts';
+import { isBot, type Seat } from '../shared/seats.ts';
 import type { ChatMessage, LeaderRow, StandRow } from '../shared/types.ts';
 import { api, ApiError, useSession } from '../lib/api.ts';
 import type { View } from '../lib/feed.ts';
@@ -69,10 +70,11 @@ export function Chat({ matchId, messages, live, onLogin }: { matchId: string; me
 }
 
 interface Answer { answer: string; answered: boolean; evidence: string[]; source: 'ai' | 'facts' | 'phone'; blocked?: boolean }
-/** The second one is a trick: it has a real answer, but not in this match, so we must refuse it. */
-const QUESTIONS = ['Who is winning?', 'Who won the 1983 World Cup?', 'Who is the top scorer?', 'Who has the most wickets?', 'What happened in the last over?', 'How many sixes?'];
+/** A trick: it has a real answer, but not in this match, so we must refuse it. */
+const TRICK = 'Who won the 1983 World Cup?';
+const QUESTIONS = ['Who is winning?', TRICK, 'Who is the top scorer?', 'Who has the most wickets?', 'What happened in the last over?', 'How many sixes?'];
 
-export function Ask({ matchId, view, delayed }: { matchId: string; view: View; delayed: boolean }) {
+export function Ask({ matchId, view, delayed, trick, onTrick }: { matchId: string; view: View; delayed: boolean; trick: boolean; onTrick: () => void }) {
   const [q, setQ] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState(''), [listening, setListening] = useState(false), [canListen, setCanListen] = useState(false);
   const [log, setLog] = useState<{ q: string; a: Answer }[]>([]);
   useEffect(() => setCanListen('SpeechRecognition' in window || 'webkitSpeechRecognition' in window), []);
@@ -87,12 +89,16 @@ export function Ask({ matchId, view, delayed }: { matchId: string; view: View; d
     }
     setBusy(true); setError(''); setQ('');
     try {
-      const a = await api<Answer>(`/api/matches/${matchId}/ask`, { question, ...(delayed && view.state ? { seq: view.state.seq } : {}) });
-      setLog((l) => [{ q: question, a }, ...l].slice(0, 6));
+      let blocked = false;
+      const a = await api<Answer>(`/api/matches/${matchId}/ask`, { question, ...(delayed && view.state ? { seq: view.state.seq } : {}) }, (h) => { blocked = h.get('x-fact-check') === 'blocked'; });
+      setLog((l) => [{ q: question, a: { ...a, blocked } }, ...l].slice(0, 6));
       track('ask', { answered: a.answered ? 1 : 0 });
       if (aloud) speechSynthesis.speak(new SpeechSynthesisUtterance(a.answer));
     } catch (err) { setError((err as Error).message); setQ(question); } finally { setBusy(false); }
   }
+  // The judge tour opens this tab and asks the trick question itself.
+  const answers = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (trick) { onTrick(); void ask(TRICK).then(() => setTimeout(() => answers.current?.querySelector('article')?.scrollIntoView({ block: 'center' }), 50)); } }, [trick]);
   function listen() {
     const Rec = (window as any).SpeechRecognition ?? (window as any).webkitSpeechRecognition, r = new Rec();
     r.lang = 'en-IN';
@@ -111,11 +117,11 @@ export function Ask({ matchId, view, delayed }: { matchId: string; view: View; d
       </form>
       <div className="scroller !my-3" role="group" aria-label="Suggested questions">{QUESTIONS.map((x) => <button key={x} className="chip" onClick={() => ask(x)} disabled={busy}>{x}</button>)}</div>
       {error && <p role="alert" className="mb-2 text-[15px] font-bold text-danger">{error}</p>}
-      <div aria-live="polite" className="grid gap-2.5">
+      <div ref={answers} aria-live="polite" className="grid gap-2.5">
         {busy && <div className="card"><div className="bone mb-2 h-4 w-1/2" /><div className="bone h-6" /></div>}
         {log.map((x, i) => (
           <article key={`${log.length - i}-${x.q}`} className="card"><p className="text-sm text-muted">{x.q}</p><p className={`my-1 font-extrabold ${i ? '' : 'text-lg'}`}>{x.a.answer}</p>
-            {x.a.blocked ? <Checked bad>AI answer blocked by our fact check, scorebook used</Checked> : <Checked>{x.a.answered ? 'Verified by scorebook' : 'Refused: not in this match’s scorebook'}</Checked>}
+            {x.a.blocked ? <Checked bad>Hallucination blocked, scorebook used</Checked> : <Checked>{x.a.answered ? 'Verified by scorebook' : 'Refused: not in this match’s scorebook'}</Checked>}
             {x.a.evidence.length > 0 && <details className="text-sm text-muted"><summary className="flex min-h-11 cursor-pointer items-center">{x.a.source === 'ai' ? 'Worded by AI, checked against these facts' : x.a.source === 'phone' ? 'Worked out on your phone, up to the last ball you have' : 'Straight from the scorebook'}</summary><ul className="list-disc pl-5">{x.a.evidence.map((e) => <li key={e}>{e}</li>)}</ul></details>}
           </article>
         ))}
@@ -125,20 +131,21 @@ export function Ask({ matchId, view, delayed }: { matchId: string; view: View; d
 }
 
 /** Stand against stand: the fans in a stand add their points together, and it starts fresh every match. */
-function StandBattle({ stands, mine }: { stands: StandRow[]; mine: string }) {
+function StandBattle({ stands, seats, mine }: { stands: StandRow[]; seats: Seat[]; mine: string }) {
+  const bots = (stand: string) => seats.filter((s) => s.seat[0] === stand && isBot(s)).length;
   const most = Math.max(1, ...stands.map((s) => s.points));
   return (
     <section className="card mt-3" aria-labelledby="stand-title"><h2 id="stand-title">Battle of the stands</h2>
       <p className="text-[15px] text-muted">Everyone in your stand scores together. It starts again every match. Bots fill in until more fans arrive, and never appear in the ranks above.</p>
       {stands.length === 0 ? <p className="mt-2">No stand has a fan yet. Take a seat on the Live tab and start one.</p> : <ol className="mt-3 grid gap-2.5">{stands.slice(0, 5).concat(stands.slice(5).filter((s) => s.stand === mine[0])).map((s) => (
-        <li key={s.stand}><p className="flex justify-between"><span><b>Stand {s.stand}</b>{s.stand === mine[0] ? ' (yours)' : ''} <span className="text-sm text-muted">{plural(s.fans, 'fan')}{s.bots > 0 && `, ${s.bots === s.fans ? 'all' : s.bots} ${s.bots === 1 ? 'bot' : 'bots'}`}</span></span><b>{s.points}</b></p><div className="h-2.5 overflow-hidden rounded-full bg-raised"><div className="h-full rounded-full transition-[width]" style={{ width: `${(s.points / most) * 100}%`, background: s.stand === mine[0] ? 'var(--six)' : 'var(--series-1)' }} /></div></li>
+        <li key={s.stand}><p className="flex justify-between"><span><b>Stand {s.stand}</b>{s.stand === mine[0] ? ' (yours)' : ''} <span className="text-sm text-muted">{plural(s.fans, 'fan')}{bots(s.stand) > 0 && ` (${plural(bots(s.stand), 'bot')})`}</span></span><b>{s.points}</b></p><div className="h-2.5 overflow-hidden rounded-full bg-raised"><div className="h-full rounded-full transition-[width]" style={{ width: `${(s.points / most) * 100}%`, background: s.stand === mine[0] ? 'var(--six)' : 'var(--series-1)' }} /></div></li>
       ))}</ol>}
       {mine && <Invite stand={mine[0]} />}
     </section>
   );
 }
 
-export function Ranks({ board, stands, mySeat }: { board: LeaderRow[] | null; stands: StandRow[]; mySeat: string }) {
+export function Ranks({ board, stands, seats, mySeat }: { board: LeaderRow[] | null; stands: StandRow[]; seats: Seat[]; mySeat: string }) {
   const me = useSession()?.user.id;
   return (
     <section className="pt-3" aria-label="Leaderboard"><h2 className="mb-2">Prediction ranks</h2>
@@ -148,7 +155,7 @@ export function Ranks({ board, stands, mySeat }: { board: LeaderRow[] | null; st
           <tbody>{board.map((r) => <tr key={r.userId} className={r.userId === me ? 'outline-2 -outline-offset-2 outline-ink' : ''}><th scope="row"><span className="mr-2 inline-block w-6 text-muted">{r.rank}</span><Shirt shirt={r.shirt} /> <span className="inline-block max-w-28 truncate align-middle">{r.userId === me ? 'You' : r.name}</span></th><td><b>{r.points}</b></td><td>{r.streak ? `🔥 ${r.streak}` : '–'}</td><td>{r.accuracy}%</td></tr>)}</tbody>
         </table></div>
       )}
-      <StandBattle stands={stands} mine={mySeat} />
+      <StandBattle stands={stands} seats={seats} mine={mySeat} />
       <p className="mt-3 text-[15px] text-muted">10 for the right range, 3 for the one beside it. “Exact” is how often a fan gets the right range. Points only, never money.</p>
     </section>
   );

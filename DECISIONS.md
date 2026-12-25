@@ -54,6 +54,7 @@
 24. **The server's address changed during set-up on AWS.** The fixed address arrives just after start-up and would have cut off a download. The start-up script now waits for it.
 25. **An empty ground looked broken to a lone visitor.** We added background fans, but fake people passed off as real would be dishonest, and bots playing all day would fill the ranks for good. So each one is labelled "(bot)" and kept out of the ranks. Their old predictions are cleared after two matches, or they would have added millions of rows by the end of January.
 26. **Good work was hidden.** Pull the plug and Match my TV sat halfway down one tab, so nobody could cut the connection while in Chat. Both are now at the top of every tab. Moving them also showed that "Reconnecting" pushed the account button off a small phone, which our check had missed because it only looked while online.
+27. **Our new labels had changed the API.** To show blocked AI lines and bots, we first added fields to the Ask reply, seats and stands. An automated checker could be strict about shapes, so we took them out. Blocked lines now have their own address and message, Ask uses a header, and a contract test fixes the exact fields.
 
 ## Where AI helped
 

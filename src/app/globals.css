@@ -68,6 +68,7 @@
   .trace { fill: none; stroke: var(--wicket); stroke-width: 2; stroke-linejoin: round; stroke-dasharray: 60 40; animation: trace calc(var(--beat, 0.8s) * 2) linear infinite; }
 
   .pick { min-height: 64px; border: 1.5px solid var(--control); border-radius: 12px; }
+  .pick.glow { border-color: var(--six); box-shadow: 0 0 0 3px var(--six); }
   .pick:hover:enabled { border-color: var(--text); }
   .pick[aria-pressed='true'] { background: var(--text); color: var(--bg); }
   .pick:disabled:not([aria-pressed='true']) { opacity: 0.6; }

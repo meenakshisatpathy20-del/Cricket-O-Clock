@@ -126,13 +126,12 @@ export async function leaderboard(matchId: string, limit = 50): Promise<LeaderRo
 
 /** Points won in this match by the fans sitting in each stand, best first. Empty stands are left out. */
 export async function standBoard(matchId: string, cycle: number): Promise<StandRow[]> {
-  const { rows } = await db.execute<{ stand: string; points: number; fans: number; bots: number }>(sql`
-    select left(s.seat, 1) as stand, coalesce(sum(p.points), 0)::int as points, count(distinct s.user_id)::int as fans,
-      count(distinct s.user_id) filter (where u.role = 'bot')::int as bots
-    from seats s join users u on u.id = s.user_id left join predictions p on p.user_id = s.user_id and p.match_id = s.match_id and p.cycle = ${cycle} and p.status = 'settled'
+  const { rows } = await db.execute<{ stand: string; points: number; fans: number }>(sql`
+    select left(s.seat, 1) as stand, coalesce(sum(p.points), 0)::int as points, count(distinct s.user_id)::int as fans
+    from seats s left join predictions p on p.user_id = s.user_id and p.match_id = s.match_id and p.cycle = ${cycle} and p.status = 'settled'
     where s.match_id = ${matchId} and s.taken_at > ${new Date(Date.now() - SEAT_HELD_MS).toISOString()}::timestamptz
     group by 1 order by points desc, fans desc, stand`);
-  return rows.map(({ stand, points, fans, bots }) => ({ stand, points, fans, bots }));
+  return rows.map(({ stand, points, fans }) => ({ stand, points, fans }));
 }
 
 /** A message this fan already sent with this id, so a retry after a lost connection is not posted twice. */
@@ -236,11 +235,15 @@ export async function takeSeat(matchId: string, userId: string, seat: string, is
   });
 }
 export const seatsTaken = (matchId: string) =>
-  db.select({ bot: sql<boolean>`${t.users.role} = 'bot'`, seat: t.seats.seat, userId: t.seats.userId, name: t.users.name }).from(t.seats).innerJoin(t.users, eq(t.users.id, t.seats.userId))
+  db.select({ seat: t.seats.seat, userId: t.seats.userId, name: t.users.name }).from(t.seats).innerJoin(t.users, eq(t.users.id, t.seats.userId))
     .where(and(eq(t.seats.matchId, matchId), gt(t.seats.takenAt, new Date(Date.now() - SEAT_HELD_MS))));
 
-export const saveCommentary = (matchId: string, seq: number, commentary: string, source: CommentarySource) =>
-  db.update(t.balls).set({ commentary, commentarySource: source }).where(and(eq(t.balls.matchId, matchId), eq(t.balls.seq, seq)));
+export const saveCommentary = (matchId: string, seq: number, commentary: string, source: CommentarySource, aiBlocked = false) =>
+  db.update(t.balls).set({ commentary, commentarySource: source, aiBlocked }).where(and(eq(t.balls.matchId, matchId), eq(t.balls.seq, seq)));
+
+/** Recent balls whose AI line was stopped by the fact check, newest first. */
+export const blockedLines = async (matchId: string) =>
+  (await db.select({ seq: t.balls.seq }).from(t.balls).where(and(eq(t.balls.matchId, matchId), eq(t.balls.aiBlocked, true))).orderBy(desc(t.balls.seq)).limit(200)).map((b) => b.seq);
 
 export const recentResults = (matchId: string) => db.select().from(t.matchResults).where(eq(t.matchResults.matchId, matchId)).orderBy(desc(t.matchResults.cycle)).limit(5);
 /** The latest two innings summaries, which may belong to the match that has just finished. */

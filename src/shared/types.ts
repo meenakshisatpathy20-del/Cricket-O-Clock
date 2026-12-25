@@ -37,8 +37,8 @@ export interface Score {
   runRate: number;
 }
 
-/** 'reused' is an earlier AI line, given this ball's names, place and score. 'blocked' means the AI's own line failed the fact check, so a safe one took its place. */
-export type CommentarySource = 'ai' | 'reused' | 'blocked' | 'template';
+/** 'reused' is an earlier AI line, given this ball's names, place and score. */
+export type CommentarySource = 'ai' | 'reused' | 'template';
 
 export interface Ball extends BallFacts {
   type: 'ball';
@@ -91,7 +91,7 @@ export interface MatchState {
 
 export interface LeaderRow { rank: number; userId: string; name: string; points: number; streak: number; accuracy: number; played: number; shirt: string | null }
 /** Fans who sit together score together: points won in one match by everyone in a stand. */
-export interface StandRow { stand: string; points: number; fans: number; bots: number }
+export interface StandRow { stand: string; points: number; fans: number }
 export interface ChatMessage { id: string; matchId: string; userId: string; name: string; text: string; ts: number; shirt?: string | null }
 export interface Highlight { text: string; seqs: number[] }
 export interface InningsSummary { matchId: string; cycle: number; innings: number; team: string; headline: string; highlights: Highlight[]; source: 'ai' | 'template'; ts: number }
@@ -104,6 +104,8 @@ export type ServerEvent =
   | { type: 'chat_hidden'; matchId: string; id: string }
   | { type: 'leaderboard'; matchId: string; leaderboard: LeaderRow[]; stands: StandRow[]; settled: { cycle: number; innings: number; over: number; runs: number; bucket: Bucket } | null }
   | { type: 'player_votes'; matchId: string; cycle: number; votes: Record<string, number> }
-  | { type: 'seat'; matchId: string; seat: string; userId: string; name: string; bot?: boolean }
+  | { type: 'seat'; matchId: string; seat: string; userId: string; name: string }
+  /** The fact check stopped the AI's line for this ball. Its own message, so the ball format never changes. */
+  | { type: 'line_blocked'; matchId: string; ballSeq: number }
   | ({ type: 'innings_summary' } & InningsSummary)
   | { type: 'votes'; matchId: string; cycle: number; innings: number; over: number; votes: Record<Bucket, number> };

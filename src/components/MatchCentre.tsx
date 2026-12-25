@@ -43,6 +43,7 @@ export function MatchCentre({ matchId }: { matchId: string }) {
   const session = useSession();
   const [tab, setTab] = useState<Tab>('Live'), [login, setLogin] = useState(false), [account, setAccount] = useState(false), [delay, setDelay] = useState(0);
   const canvas = useRef<HTMLCanvasElement>(null), sketch = useRef<Sketch | null>(null);
+  const top = useRef<HTMLDivElement>(null), [trick, setTrick] = useState(false), [glow, setGlow] = useState(false);
   const { state, balls, status } = view, last = balls.at(-1), inn = state && currentInnings(state);
   const [news, setNews] = useState(''), [scene, setScene] = useState<Scene>('pitch'), [stand, setStand] = useState('A'), [batting, setBatting] = useState<Ball | null>(null), [changed, setChanged] = useState<Ball | null>(null);
 
@@ -122,26 +123,28 @@ export function MatchCentre({ matchId }: { matchId: string }) {
   const playable = balls.findLast((b) => b.extraType !== 'wide') ?? null;
   const label = delay > 0 && status === 'live' ? `${delay}s behind` : STATUS[status];
   const cut = status === 'reconnecting' || status === 'offline';
-  const go = (t: Tab) => { setTab(t); scrollTo({ top: Math.min(scrollY, 114) }); };
-  const toPredict = () => { setTab('Live'); requestAnimationFrame(() => { const h = document.getElementById('predict-title'); h?.focus({ preventScroll: true }); h?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }); };
+  // Keep the score pinned at the top if the fan had scrolled down, and never jump further than that.
+  const go = (t: Tab) => { setTab(t); scrollTo({ top: Math.min(scrollY, top.current?.offsetHeight ?? 0) }); };
+  const toPredict = () => { setTab('Live'); setGlow(true); setTimeout(() => setGlow(false), 4000); requestAnimationFrame(() => { const h = document.getElementById('predict-title'); h?.focus({ preventScroll: true }); h?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }); };
   const replay = (b: Ball) => { if (!matchMedia('(min-width: 900px)').matches) setScene('pitch'); sketch.current?.play(b); if (scrollY > 200) scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); };
   const flip = () => { const day = document.documentElement.classList.toggle('daylight'); try { localStorage.setItem('coc:theme', day ? 'day' : 'night'); } catch { /* fine */ } };
 
   return (
     <div style={colours} className="pb-24">
-      <div className="wrap">
+      <div className="wrap" ref={top}>
         <div className="flex items-center gap-1 px-3.5 py-2"><Brand />
           <button className="flex min-h-11 items-center gap-[7px] whitespace-nowrap px-1 text-sm font-bold" onClick={() => setConnection(true)}><span className={`live-dot ${status === 'live' ? '' : 'off'}`} /><span role="status">{label}</span></button>
           <button className="grid size-11 place-items-center" onClick={flip} aria-label="Switch between floodlight and daylight colours"><Contrast size={22} aria-hidden /></button>
           <button className="grid size-11 place-items-center" onClick={() => (session ? setAccount(true) : setLogin(true))} aria-label={session ? `Your account, ${session.user.name}` : 'Join or log in'}><CircleUserRound size={24} aria-hidden className={session ? 'text-four' : ''} /></button>
         </div>
+        <Tour canPlay={Boolean(playable)} canCut={status === 'live'} onPredict={toPredict} onPlay={() => setBatting(playable)} onCut={() => feed.unplug(10)} onTrick={() => { go('Ask'); setTrick(true); }} />
         <Ribbon view={view} />
         <TopBar feed={feed} view={view} delay={delay} setDelay={changeDelay} waiting={waiting} sent={sent} />
       </div>
       <header className="board">
         {state ? <Scoreboard state={state} balls={balls} stopped={cut} /> : <div className="wrap flex h-[137px] items-center justify-between p-3.5" aria-label="Loading the score"><div className="grid gap-2"><div className="bone h-4 w-32" /><div className="bone h-10 w-40" /><div className="bone h-4 w-48" /></div><div className="bone size-24 !rounded-full" /></div>}
         <div role="status">
-          {cut && <p className="bg-six px-3.5 py-2 text-[15px] font-bold text-on-accent">{status === 'offline' ? 'You’re offline.' : 'Hold on, we’ve lost signal.'} {state ? `This is the score ${view.savedAt && !view.fresh ? `saved at ${new Date(view.savedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : 'at the last ball you saw'}. We’ll catch you up. You can still predict, chat, ask and play.` : 'We’ll keep trying.'}</p>}
+          {cut && <p className="bg-six px-3.5 py-2 text-[15px] font-bold text-on-accent">{status === 'offline' ? 'You’re offline.' : 'Hold on, we’ve lost signal.'} {state ? `This is the score ${view.savedAt && !view.fresh ? `saved at ${new Date(view.savedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : 'at the last ball you saw'}. We’ll catch you up. Predict or chat now: it waits on this phone and is sent when you’re back.` : 'We’ll keep trying.'}</p>}
           {!cut && view.missed && view.missed.balls > 0 && <p className="bg-six px-3.5 py-2 text-[15px] font-bold text-on-accent">You missed {plural(view.missed.balls, 'ball')}: {plural(view.missed.runs, 'run')}, {plural(view.missed.wickets, 'wicket')}. All caught up{view.caughtUp ? ` in ${seconds(view.caughtUp.ms)}` : ''}, nothing lost.</p>}
           {!cut && notice && <p className="bg-ink px-3.5 py-2 text-[15px] font-bold text-bg">{notice}</p>}
         </div>
@@ -149,7 +152,6 @@ export function MatchCentre({ matchId }: { matchId: string }) {
       <main className="wrap split">
         {/* On a phone the other tabs open straight at their content; the score stays pinned above. */}
         <div className={`stage ${tab === 'Live' ? '' : 'max-[899px]:hidden'}`}>
-          {state && <Tour canPlay={Boolean(playable)} canCut={status === 'live'} onPredict={toPredict} onPlay={() => setBatting(playable)} onCut={() => feed.unplug(10)} />}
           {state ? <>
             {/* Phones show one view at a time; wide screens keep the pitch on top. */}
             <canvas ref={canvas} className={`h-[196px] w-full min-[900px]:block ${scene === 'pitch' ? 'block' : 'hidden'}`} role="img" aria-label="Sketch of the latest ball. The commentary describes every ball in words." />
@@ -163,11 +165,11 @@ export function MatchCentre({ matchId }: { matchId: string }) {
         </div>
         <div className="min-h-[60dvh] min-w-0 px-3.5 pb-6 pt-3">
           {!state ? <div className="grid gap-3"><div className="bone h-32" />{[1, 2, 3, 4].map((i) => <div key={i} className="bone h-10" />)}</div> : <>
-            {tab === 'Live' && <><Predict matchId={matchId} state={state} view={view} delayed={delay > 0} onLogin={() => setLogin(true)} />{state.innings === 2 && <FansPlayer matchId={matchId} state={state} view={view} onLogin={() => setLogin(true)} />}<Feed balls={balls} summaries={view.summaries} cycle={state.cycle} onReplay={replay} onIfOnly={setChanged} /></>}
+            {tab === 'Live' && <><Predict matchId={matchId} state={state} view={view} delayed={delay > 0} glow={glow} onLogin={() => setLogin(true)} />{state.innings === 2 && <FansPlayer matchId={matchId} state={state} view={view} onLogin={() => setLogin(true)} />}<Feed balls={balls} blocked={view.blocked} summaries={view.summaries} cycle={state.cycle} onReplay={replay} onIfOnly={setChanged} /></>}
             {tab === 'Card' && <><Scorecard state={state} balls={balls} /><FansPlayer matchId={matchId} state={state} view={view} onLogin={() => setLogin(true)} /></>}
             {tab === 'Chat' && <Chat matchId={matchId} messages={view.chat} live={status === 'live'} onLogin={() => setLogin(true)} />}
-            {tab === 'Ask' && <Ask matchId={matchId} view={view} delayed={delay > 0} />}
-            {tab === 'Ranks' && <Ranks board={view.board} stands={view.stands} mySeat={mySeat} />}
+            {tab === 'Ask' && <Ask matchId={matchId} view={view} delayed={delay > 0} trick={trick} onTrick={() => setTrick(false)} />}
+            {tab === 'Ranks' && <Ranks board={view.board} stands={view.stands} seats={view.seats} mySeat={mySeat} />}
           </>}
         </div>
       </main>

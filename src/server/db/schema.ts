@@ -48,7 +48,9 @@ export const balls = pgTable('balls', {
   scoreWickets: integer('score_wickets').notNull(),
   scoreLegal: integer('score_legal').notNull(),
   commentary: text('commentary'),
-  commentarySource: text('commentary_source', { enum: ['ai', 'reused', 'blocked', 'template'] }),
+  commentarySource: text('commentary_source', { enum: ['ai', 'reused', 'template'] }),
+  /** The AI's own line for this ball failed the fact check. */
+  aiBlocked: boolean('ai_blocked').notNull().default(false),
   createdAt: when('created_at').notNull(),
 }, (t) => [primaryKey({ columns: [t.matchId, t.seq] }), index('balls_cycle_idx').on(t.matchId, t.cycle)]);
 

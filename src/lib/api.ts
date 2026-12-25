@@ -19,7 +19,7 @@ export function setSession(s: Session | null) {
 }
 export const useSession = () => useSyncExternalStore((fn) => { listeners.add(fn); return () => { listeners.delete(fn); }; }, read, () => null);
 
-export async function api<T>(path: string, body?: unknown): Promise<T> {
+export async function api<T>(path: string, body?: unknown, headers?: (h: Headers) => void): Promise<T> {
   const token = read()?.token;
   let res: Response;
   try {
@@ -32,6 +32,7 @@ export async function api<T>(path: string, body?: unknown): Promise<T> {
   const data = await res.json().catch(() => ({}));
   if (res.status === 401 && token && path !== '/api/auth/login' && path !== '/api/auth/signup') { setSession(null); dispatchEvent(new Event('coc:expired')); }
   if (!res.ok) throw new ApiError(data.error ?? 'Something went wrong. Please try again.', res.status, data.retryAfterMs, data.code);
+  headers?.(res.headers);
   return data as T;
 }
 /** One tap for a judge or a fan in a hurry. It is a real account with a random password. */

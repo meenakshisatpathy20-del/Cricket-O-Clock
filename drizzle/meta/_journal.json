@@ -29,6 +29,13 @@
       "when": 1798129251834,
       "tag": "0003_chat_reports",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798185381506,
+      "tag": "0004_ai_blocked",
+      "breakpoints": true
     }
   ]
 }

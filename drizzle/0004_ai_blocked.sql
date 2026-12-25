@@ -1,0 +1,1 @@
+ALTER TABLE "balls" ADD COLUMN "ai_blocked" boolean DEFAULT false NOT NULL;

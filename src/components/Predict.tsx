@@ -13,7 +13,7 @@ import { track } from './Analytics.tsx';
 interface Saved { id: string; cycle: number; innings: number; over: number; bucket: Bucket; savedAtSeq: number; lockedAtSeq: number | null; status: 'open' | 'settled' | 'void'; overRuns: number | null; points: number | null }
 const MOOD: Record<Bucket, string> = { '0-5': 'tight', '6-10': 'steady', '11+': 'fireworks' };
 
-export function Predict({ matchId, state, view, delayed, onLogin }: { matchId: string; state: MatchState; view: View; delayed: boolean; onLogin: () => void }) {
+export function Predict({ matchId, state, view, delayed, glow, onLogin }: { matchId: string; state: MatchState; view: View; delayed: boolean; glow: boolean; onLogin: () => void }) {
   const session = useSession();
   const waiting = useOutbox();
   const [mine, setMine] = useState<Saved[]>([]);
@@ -55,7 +55,7 @@ export function Predict({ matchId, state, view, delayed, onLogin }: { matchId: s
       {delayed ? <p className="mt-3 text-muted">Predictions use the live match, so they are off while your feed is held back for TV.</p> : (
         <div className="mt-3 grid grid-cols-3 gap-2" role="group" aria-label="Choose a range of runs">
           {BUCKETS.map((b) => (
-            <button key={b} className="pick" aria-pressed={chosen === b} disabled={Boolean(chosen) || saving !== null} onClick={() => choose(b)}>
+            <button key={b} className={`pick ${glow ? 'glow' : ''}`} aria-pressed={chosen === b} disabled={Boolean(chosen) || saving !== null} onClick={() => choose(b)}>
               <b className="block text-[22px] font-extrabold leading-tight">{b.replace('-', '–')}</b><span className="text-[13px]">{saving === b ? 'Saving…' : MOOD[b]}</span>
             </button>
           ))}

@@ -10,7 +10,7 @@ import { BUCKETS } from '../shared/types.ts';
 import { parseSeat } from '../shared/seats.ts';
 import { parseShirt } from '../shared/shirt.ts';
 import { TEAMS } from '../shared/teams.ts';
-import { askMatch } from './ai/ask.ts';
+import { type Answer, askMatch } from './ai/ask.ts';
 import { count, counters } from './ai/counters.ts';
 import { buildFacts } from './ai/facts.ts';
 import { ABUSE, FINE } from './ai/moderation-examples.ts';
@@ -23,7 +23,7 @@ import { room, viewers } from './hub.ts';
 import { waitTime, waitToSpend } from './limits.ts';
 import { simulate } from './play.ts';
 import { isPushAddress, pushKey, removePush, savePush } from './push.ts';
-import { ballsAfter, cycleBalls, fanStats, getMatch, lastFansPlayer, leaderboard, matchAt, MATCHES, myPlayerVote, myPredictions, playerVotes, recentChat, recentCrashes, recentResults, reportChat, saveChat, saveCrash, savePrediction, seatsTaken, sentBefore, standBoard, summaries, takeSeat, verify, votePlayer, votesFor } from './store.ts';
+import { ballsAfter, blockedLines, cycleBalls, fanStats, getMatch, lastFansPlayer, leaderboard, matchAt, MATCHES, myPlayerVote, myPredictions, playerVotes, recentChat, recentCrashes, recentResults, reportChat, saveChat, saveCrash, savePrediction, seatsTaken, sentBefore, standBoard, summaries, takeSeat, verify, votePlayer, votesFor } from './store.ts';
 
 /** Takes out hidden control characters: one that the database refuses, and ones that flip the text around them. */
 const typed = z.string().transform((s) => s.replace(/[\p{Cc}\u200e\u200f\u202a-\u202e\u2066-\u2069]+/gu, ' '));
@@ -192,18 +192,21 @@ export function addApi(app: FastifyInstance) {
     if (wait > 0) return tooMany(reply, wait, 'That is a lot of questions. Try again in a moment.');
     // After 10 quick questions, the scorebook answers when it can, so one fan can't use up everyone's AI.
     const preferAi = await waitTime(`ask-ai:${user?.id ?? addressOf(req)}`, 10, 60_000) === 0;
+    // Whether the fact check stopped the AI goes in a header, so the reply itself always has the same four fields.
+    const reveal = ({ blocked, ...answer }: Answer) => { reply.header('x-fact-check', blocked ? 'blocked' : 'passed'); return answer; };
     const match = (await getMatch(id))!;
     if (seq && seq < match.state.seq) {
       // A fan matching a delayed TV is asking about the match up to the ball they have seen, so later balls stay secret.
       const then = seq > match.state.seq - 200 ? await matchAt(id, seq, match.state.maxOvers) : null;
       if (!then) return reply.code(400).send({ error: 'That ball is too long ago' });
       const known = (await recentResults(id)).filter((r) => r.cycle < then.state.cycle);
-      return askMatch(question, then.state, buildFacts(then.state, then.balls, known), preferAi);
+      return askMatch(question, then.state, buildFacts(then.state, then.balls, known), preferAi).then(reveal);
     }
     const [balls, results] = await Promise.all([cycleBalls(id, match.state.cycle), recentResults(id)]);
     // A ball may have been stored between the two reads, so use only the balls this score knows about.
-    return askMatch(question, match.state, buildFacts(match.state, balls.filter((b) => b.seq <= match.state.seq), results), preferAi);
+    return askMatch(question, match.state, buildFacts(match.state, balls.filter((b) => b.seq <= match.state.seq), results), preferAi).then(reveal);
   });
+  app.get('/api/matches/:id/fact-checks', open, async (req) => ({ blocked: await blockedLines(matchId(req)) }));
 
   app.post('/api/matches/:id/simulate', { preHandler: [matchExists, requireAdmin] }, async (req, reply) => {
     const b = simulateBody.parse(req.body ?? {});

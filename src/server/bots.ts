@@ -29,7 +29,7 @@ export async function startBots() {
 }
 
 async function sit() {
-  for (const [i, bot] of bots.entries()) if (await takeSeat(MATCH, bot.id, homeSeat(i), true)) await publish('event', { type: 'seat', matchId: MATCH, seat: homeSeat(i), userId: bot.id, name: bot.name, bot: true });
+  for (const [i, bot] of bots.entries()) if (await takeSeat(MATCH, bot.id, homeSeat(i), true)) await publish('event', { type: 'seat', matchId: MATCH, seat: homeSeat(i), userId: bot.id, name: bot.name });
 }
 
 /** Runs only on the server that bowled the ball, so two servers never double what the bots do. */

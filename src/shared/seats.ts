@@ -5,7 +5,9 @@ import type { BallFacts } from './types.ts';
 export const STANDS = 'ABCDEFGHIJKL'.split(''), ROWS = 4, PER_ROW = 7;
 /** Where the batter stands, in ground units. */
 export const BATTER_Y = 0.25;
-export interface Seat { seat: string; userId: string; name: string; bot?: boolean }
+export interface Seat { seat: string; userId: string; name: string }
+/** Background fans always carry this at the end of their name. */
+export const isBot = (s: { name: string }) => s.name.endsWith(' (bot)');
 export interface Spot { stand: number; row: number; num: number }
 
 /** "C2-5" is stand C, row 2, seat 5. */

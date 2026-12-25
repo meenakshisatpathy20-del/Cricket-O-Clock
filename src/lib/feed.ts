@@ -27,6 +27,8 @@ export interface View {
   savedAt: number | null;
   stands: StandRow[];
   playerVotes: { cycle: number; votes: Record<string, number> } | null;
+  /** Balls whose AI line was stopped by the fact check. */
+  blocked: number[];
   /** While the plug is pulled: when it goes back in. */
   plugBack: number | null;
   /** How the last reconnect went: balls caught up, and the time from starting to connect until live again. */
@@ -34,7 +36,7 @@ export interface View {
 }
 interface Welcome { type: 'welcome'; now: number; streamId: string; lastSeq: number; replaying: number; reset: boolean; truncated: boolean }
 
-const EMPTY: View = { status: 'loading', state: null, balls: [], fresh: 0, summaries: [], results: [], board: null, chat: null, seats: [], votes: null, settled: null, missed: null, savedAt: null, stands: [], playerVotes: null, plugBack: null, caughtUp: null };
+const EMPTY: View = { status: 'loading', state: null, balls: [], fresh: 0, summaries: [], results: [], board: null, chat: null, seats: [], votes: null, settled: null, missed: null, savedAt: null, stands: [], playerVotes: null, blocked: [], plugBack: null, caughtUp: null };
 
 export class MatchFeed {
   view: View = EMPTY;
@@ -112,8 +114,9 @@ export class MatchFeed {
     socket.onclose = () => { if (socket === this.socket) this.lost(); };
   }
   private async loadSide() {
-    const [board, chat, seats, players] = await Promise.allSettled([
-      api<{ leaderboard: LeaderRow[]; stands: StandRow[] }>(`/api/matches/${this.matchId}/leaderboard`), api<{ messages: ChatMessage[] }>(`/api/matches/${this.matchId}/chat`), api<{ seats: Seat[] }>(`/api/matches/${this.matchId}/seats`), api<NonNullable<View['playerVotes']>>(`/api/matches/${this.matchId}/player-votes`)]);
+    const [board, chat, seats, players, checks] = await Promise.allSettled([
+      api<{ leaderboard: LeaderRow[]; stands: StandRow[] }>(`/api/matches/${this.matchId}/leaderboard`), api<{ messages: ChatMessage[] }>(`/api/matches/${this.matchId}/chat`), api<{ seats: Seat[] }>(`/api/matches/${this.matchId}/seats`), api<NonNullable<View['playerVotes']>>(`/api/matches/${this.matchId}/player-votes`), api<{ blocked: number[] }>(`/api/matches/${this.matchId}/fact-checks`)]);
+    if (checks.status === 'fulfilled') this.set({ blocked: checks.value.blocked });
     // The table and votes would give away points from overs the fan hasn't seen; the held-back updates bring them in time.
     if (board.status === 'fulfilled' && !this.delay) this.set({ board: board.value.leaderboard, stands: board.value.stands });
     if (chat.status === 'fulfilled') {
@@ -216,7 +219,8 @@ export class MatchFeed {
       } else if (e.type === 'chat') { if (!v.chat?.some((m) => m.id === e.id)) v.chat = [...(v.chat ?? []), e].slice(-100);
       } else if (e.type === 'chat_hidden') { v.chat = v.chat?.filter((m) => m.id !== e.id) ?? null;
       } else if (e.type === 'leaderboard') { v.board = e.leaderboard; v.stands = e.stands; v.settled = e.settled;
-      } else if (e.type === 'seat') v.seats = [...v.seats.filter((s) => s.seat !== e.seat && s.userId !== e.userId), { seat: e.seat, userId: e.userId, name: e.name, bot: e.bot }];
+      } else if (e.type === 'seat') v.seats = [...v.seats.filter((s) => s.seat !== e.seat && s.userId !== e.userId), { seat: e.seat, userId: e.userId, name: e.name }];
+      else if (e.type === 'line_blocked') v.blocked = [...v.blocked, e.ballSeq].slice(-300);
       else if (e.type === 'votes') v.votes = e;
       else if (e.type === 'player_votes') v.playerVotes = e;
       else if (e.type === 'innings_summary') v.summaries = [e, ...v.summaries.filter((s) => s.innings !== e.innings || s.cycle !== e.cycle)].slice(0, 2);
