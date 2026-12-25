@@ -487,7 +487,8 @@ describe('Virtual seats', () => {
 describe('M6 AI', () => {
   it('sends AI commentary after the ball and rejects invented numbers', async () => {
     const c = await Client.open(A, 'demo');
-    await until('AI lines', () => c.of('commentary_update').length >= 4, 25_000);
+    // The pretend AI gets every fifth ball wrong, so wait until one of those has been stopped too.
+    await until('AI lines, one of them blocked', () => c.of('commentary_update').length >= 4 && c.of('line_blocked').length > 0, 40_000);
     c.close();
     for (const b of c.balls) expect(b.commentary).toBeTruthy();
     const all = (await call(A, '/api/matches/demo/balls?since=0')).body.balls as Ball[];
