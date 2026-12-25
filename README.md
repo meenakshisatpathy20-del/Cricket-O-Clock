@@ -24,7 +24,7 @@ When the signal comes back, the match is over. The score has jumped, somebody ha
 
 I built Cricket O'Clock for the tunnel. It's a live, ball-by-ball match centre that remembers exactly where you were and hands you every ball you missed. While you're here you can call the next over, face a delivery yourself, pick a seat, shout with other fans, and ask the match anything. If it doesn't know, it says so.
 
-It was built solo for the **Krikbuzz Live** brief in the India AI Open 2026 (Full Stack Developer, Build). The countries are real. The players and the matches are simulated, so there is a game on at any hour.
+It was built solo for the **Krikbuzz Live** brief in the India AI Open 2026 (Full Stack Developer, Build). The countries are real. The players and the live match are simulated, so there is a game on at any hour. For real cricket, [replay 19 real T20 World Cup finals](https://13-200-76-138.sslip.io/finals), ball by ball.
 
 > **Judging, or just in a hurry?** Open the [live link](https://13-200-76-138.sslip.io) and follow the **Judge tour** under the score. Five taps, two minutes: predict an over, pull the plug, play a ball, trick the AI, see the proof.
 
@@ -135,7 +135,7 @@ Built with Next.js, React, TypeScript, Fastify, plain WebSockets, Postgres and R
 
 ## What went wrong
 
-Every innings has a few played-and-missed. The full list of 54 is in [DECISIONS.md](DECISIONS.md). My favourites:
+Every innings has a few played-and-missed. The full list of 56 is in [DECISIONS.md](DECISIONS.md). My favourites:
 
 - **A player called Will.** "Who will win?" was refused, because the app thought we were asking about him.
 - **An overconfident forecast.** When it said 90%, teams won 71% of the time. It was fitted again on 5,000 simulated matches and is now tested against different ones.
@@ -259,6 +259,11 @@ Choices where the brief was open: "3 for the next one" means the bucket beside t
 
 </details>
 
+## Data and licences
+
+- Real finals: [Cricsheet](https://cricsheet.org), Open Data Commons Attribution License. The files in `public/finals` are shortened copies.
+- The small chat model learnt from [textdetox/multilingual_toxicity_dataset](https://huggingface.co/datasets/textdetox/multilingual_toxicity_dataset) (openrail++). The dataset is not in this repo, only what was learnt from it.
+
 ## AI usage log
 
 AI was used heavily to build this, and this is the honest account.
@@ -282,13 +287,13 @@ The main ones: the match is simulated, the win chance is an estimate for our sim
 
 <details><summary><b>The full list</b></summary>
 
-- Real cricket data is not connected. The simulator is the only source, behind one small interface in `src/server/source.ts` that a real feed would fill.
+- The live match is simulated. Real cricket is on the [Real finals](https://13-200-76-138.sslip.io/finals) page, as replays of matches already played. A live feed would fill the small interface in `src/server/source.ts`; we did not connect one, because we found no free feed with every ball that we may show publicly.
 - Win chance is fitted to our simulator, so it is an estimate for this match, not for real cricket.
 - The chat word rules were tuned on our own phrases. Real chat will be harder; the AI check helps but isn't perfect.
 - The AI check catches wrong numbers, names, places and events. It can't judge style, so an odd sentence can still get through.
 - Play this ball and If only are for fun. They never change the real score or the leaderboard, and the result is our simulator's estimate, good to about 3 points.
 - Fresh AI lines are written only while someone is watching, within a daily limit (`AI_DAILY_LIMIT`). On Groq's free plan that is about an hour of every-ball lines a day. A quarter can be used at once and the rest opens through the day; when it runs short, wickets and boundaries get the fresh lines first. Every other ball gets a line from a library of more than 300, written with AI before launch, or an earlier fresh one. Names, place and score are filled in from the ball and checked again. A paid plan removes the limit.
-- The chat filter (word rules, then AI) got 40 of 40 hard messages right in our last test with the AI on. Without the AI, the word rules caught only 1 of 30 new insults that use no swear words, so while the AI is down more gets through ([the numbers](docs/EVIDENCE.md#does-the-chat-filter-work)). Any fan can report a message: it disappears for them at once, and for everyone after three reports. An admin's report removes it at once. Three guest accounts could work together to hide a harmless message.
+- The chat filter (word rules, then AI) got 40 of 40 hard messages right in our last test with the AI on. Without the AI, our word rules and small model caught 39 of 60 new insults that use no swear words, so while the AI is down more gets through ([the numbers](docs/EVIDENCE.md#does-the-chat-filter-work)). Any fan can report a message: it disappears for them at once, and for everyone after three reports. An admin's report removes it at once. Three guest accounts could work together to hide a harmless message.
 - Offline chat older than 15 minutes is not sent, and the fan is told. Taking a seat needs a connection.
 - Voice questions need a browser with speech recognition. On iPhone, alerts need the app on the Home Screen.
 - A WebSocket replays up to 20,000 missed balls, about 14 hours. Further back, use `/balls` page by page, up to the 14 days we keep. The app itself opens the current match after about an hour away, because nobody wants to watch 1,500 old balls go by.

@@ -82,6 +82,8 @@
 52. **The right number for the wrong thing.** Our own scoring on the live site found the AI saying an over went for 1 run when it went for 7. The 1 was "over 1". The check now looks at what a number counts, not only whether it appears.
 53. **We tested the chat rules on new insults and got 1 of 30.** Our second test set scored 28 of 30, but it was written just before the rules and its words had leaked into them, so we threw that result away. The honest number is in [the evidence](docs/EVIDENCE.md), and it is why the AI reads every message.
 54. **One place for where balls come from.** The simulator now sits behind a small interface, `src/server/source.ts`. A real feed would be a second one. We did not connect one: free feeds are slow, limited, and not ours to show publicly.
+55. **More rules did not help, so we trained a small model.** Word rules caught almost none of the insults they had not seen. A model of 87 KB, taught on public examples, now stands in when the AI service is down. We set its line on the dataset's own hidden messages, not on our test list, so the test stays fair.
+56. **Real cricket, on its own page.** Real finals are replayed at `/finals` and never mixed with the live match, so no real player gets an invented ball, and no AI writes about them.
 
 **Ideas we turned down.** A 2x points bonus for a roaring stand would have broken the brief's 10, 3 and 0 scoring. A "captain's call" vote (spin or pace, pinch-hitter or anchor) would have needed made-up results, because our simulator has no such choices.
 

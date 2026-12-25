@@ -131,7 +131,7 @@ Code works out every fact. The AI only chooses words, and code checks those word
 | The database is damaged | `deploy/backup.sh restore` puts back the copy made before the last update |
 | Postgres | The match pauses. Pages show the last score and say so. It carries on when the database is back |
 | Only the WebSocket, blocked by the fan's network | Balls arrive by ordinary requests every 2 seconds. A real connection is tried again now and then |
-| The AI | Built-in and library lines, and answers from the scorebook |
+| The AI | Built-in and library lines, and answers from the scorebook. Chat is judged by our word rules and a small model that runs inside the server |
 | The fan's internet | The saved score, scorecard and Ask still work. Chat and predictions wait on the phone |
 
 ## Trade-offs
