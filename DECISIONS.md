@@ -58,6 +58,8 @@
 28. **"Who will win?" was refused.** One squad has a player called Will, so the question was read as being about him. Names that are also everyday words now need a capital inside the sentence, or a word like "did" before them. We found it by asking our own site awkward questions.
 29. **The score was a third of the way down a phone.** The tour and the TV slider had pushed it there. The score is now first, about 100 px from the top, and the tour sits right below it.
 30. **The web pages had no security headers.** The API sent them, but pages are handed to Next.js, which skipped that step. Pages now send them too, including a rule that the browser may run code only from our own site (and Google Analytics, if it is switched on).
+31. **The chat filter leaned on the AI more than we thought.** We wrote new insults and tried them with the AI off: the word rules caught 13 of 35. We added rules for insults that need no swear word, then wrote a third set to check honestly. It caught only 7 of 20, so we fixed those too. The lesson: word rules can't foresee new wording, which is why the AI check, the report button and the admin's removal all stay.
+32. **The day's AI allowance was gone in an hour.** One long visit could leave the next visitor with no fresh lines. A quarter is now open at once and the rest opens evenly through the day.
 
 **Ideas we turned down.** A 2x points bonus for a roaring stand would have broken the brief's 10, 3 and 0 scoring. A "captain's call" vote (spin or pace, pinch-hitter or anchor) would have needed made-up results, because our simulator has no such choices.
 

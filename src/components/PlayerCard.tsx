@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Award, Lock } from 'lucide-react';
 import type { Badge, FanStats, levelFor } from '../engine/badges.ts';
+import { isGuest } from '../shared/guest.ts';
 import { parseShirt } from '../shared/shirt.ts';
 import { TEAMS } from '../shared/teams.ts';
 import { api, setSession, useSession, type ApiError, type Session } from '../lib/api.ts';
@@ -22,8 +23,9 @@ export function PlayerCard({ matchId, open, onClose }: { matchId: string; open: 
     <Dialog open={open} title="Your player card" onClose={onClose}>
       <div className="flex items-center gap-4"><Shirt shirt={user.shirt} size={84} />
         <div className="min-w-0"><p className="truncate font-hand text-2xl">{user.name}</p>{card && <p className="font-bold">Level {card.level.number}: {card.level.name}</p>}
-          <p className="break-words text-sm text-muted">{user.email.endsWith('@guest.cricketoclock.app') ? 'You’re a guest. Your points live on this device only.' : user.email}{user.role === 'admin' ? ' (admin)' : ''}</p></div>
+          <p className="break-words text-sm text-muted">{isGuest(user) ? 'You’re a guest. Your points live on this device only.' : user.email}{user.role === 'admin' ? ' (admin)' : ''}</p></div>
       </div>
+      {isGuest(user) && <KeepPoints session={session!} />}
       <ShirtPicker key={user.shirt} session={session!} />
       {error && !card && <p role="alert" className="mt-3 font-bold text-danger">{error}</p>}
       {!card && !error && <div className="bone mt-3 h-40" />}
@@ -38,6 +40,26 @@ export function PlayerCard({ matchId, open, onClose }: { matchId: string; open: 
       {unsent > 0 && <p className="mt-4 text-sm font-bold">{plural(unsent, 'thing')} you did offline {unsent === 1 ? 'has' : 'have'} not been sent. Logging out deletes {unsent === 1 ? 'it' : 'them'} from this phone.</p>}
       <button className="btn mt-4 w-full" onClick={() => { clearFor(user.id); setSession(null); setCard(null); onClose(); }}>Log out</button>
     </Dialog>
+  );
+}
+
+/** Turns a guest into a full account without losing anything. */
+function KeepPoints({ session }: { session: Session }) {
+  const [busy, setBusy] = useState(false), [error, setError] = useState('');
+  async function save(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault(); setBusy(true); setError('');
+    try { setSession(await api<Session>('/api/auth/keep', Object.fromEntries(new FormData(e.currentTarget)))); } catch (err) { setError((err as ApiError).message); setBusy(false); }
+  }
+  return (
+    <details className="mt-3 rounded-xl bg-raised px-3">
+      <summary className="flex min-h-11 cursor-pointer items-center font-bold">Keep my points on any device</summary>
+      <form className="grid gap-2 pb-3" onSubmit={save}>
+        <label className="grid gap-1 text-sm font-bold">Email<input className="field font-medium" name="email" type="email" autoComplete="email" required /></label>
+        <label className="grid gap-1 text-sm font-bold">New password<input className="field font-medium" name="password" type="password" autoComplete="new-password" minLength={6} required /></label>
+        {error && <p role="alert" className="font-bold text-danger">{error}</p>}
+        <button className="btn" disabled={busy || !session}>{busy ? 'Saving…' : 'Save my account'}</button>
+      </form>
+    </details>
   );
 }
 

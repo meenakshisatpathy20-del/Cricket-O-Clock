@@ -101,6 +101,7 @@ The contract from the brief, plus a few extras. Errors look like `{ "error": "..
 |---|---|
 | `GET /api/health` | `{"status":"ok"}` |
 | `POST /api/auth/signup`, `/login` | `{token, user}`. The role is always `fan`, whatever is sent |
+| `POST /api/auth/keep` | `{email, password}`. Turns a guest into a full account with the same points. 409 if the email is taken |
 | `GET /api/matches` | Includes `demo`, with `nextOver` for predictions |
 | `GET /api/matches/:id/balls?since=<seq>` | Oldest first. Holds the newest 1,500 (over an hour); older gaps get the newest 1,500 |
 | `WS /ws?matchId=<id>&since=<seq>` | Missed balls first, then live. Only real balls use `"type":"ball"`. No login needed |
@@ -156,14 +157,14 @@ On a simulated slow phone and connection, the score appears in about 2.7 seconds
 - The chat word rules were tuned on our own phrases. Real chat will be harder; the AI check helps but isn't perfect.
 - The AI check catches wrong numbers, names, places and events. It can't judge style, so an odd sentence can still get through.
 - Play this ball and If only are for fun. They never change the real score or the leaderboard, and the result is our simulator's estimate, good to about 3 points.
-- Fresh AI lines are written only while someone is watching, within a daily limit (`AI_DAILY_LIMIT`): about 50 minutes a day on Groq's free plan. After that every ball gets a line from a library of more than 300, written with AI before launch, or an earlier fresh one. Names, place and score are filled in from the ball and checked again. A paid plan removes the limit.
-- The chat filter (word rules, then AI) got 40 of 40 hard messages right in our last test, but no filter is perfect. Any fan can report a message: it disappears for them at once, and for everyone after three reports. An admin's report removes it at once. Three guest accounts could work together to hide a harmless message.
+- Fresh AI lines are written only while someone is watching, within a daily limit (`AI_DAILY_LIMIT`). On Groq's free plan that is about an hour of every-ball lines a day. A quarter can be used at once and the rest opens through the day; when it runs short, wickets and boundaries get the fresh lines first. Every other ball gets a line from a library of more than 300, written with AI before launch, or an earlier fresh one. Names, place and score are filled in from the ball and checked again. A paid plan removes the limit.
+- The chat filter (word rules, then AI) got 40 of 40 hard messages right in our last test with the AI on. Without the AI, the word rules caught 7 of 20 new insults we had not written rules for, and more after we added rules, so new wording can still slip past them. Any fan can report a message: it disappears for them at once, and for everyone after three reports. An admin's report removes it at once. Three guest accounts could work together to hide a harmless message.
 - Offline chat older than 15 minutes is not sent, and the fan is told. Taking a seat needs a connection.
 - Voice questions need a browser with speech recognition. On iPhone, alerts need the app on the Home Screen.
 - After more than an hour away, a fan gets the current match in full, not every ball in between.
 - Balls and chat are deleted after 14 days to keep the database small. Points and results stay.
 
-- A guest who loses their login can't get the account back, because a guest has no email. Browser reports on the Proof page are sent without a login, so someone could inflate them.
+- A guest can add an email on their player card and keep every point. One who loses their login before that can't get the account back. We send no email, so there is no password reset. Browser reports on the Proof page are sent without a login, so someone could inflate them.
 - A vote for player of the match needs a connection.
 
 More: [design notes](docs/DESIGN.md) and [analytics events](docs/ANALYTICS.md). See [DECISIONS.md](DECISIONS.md) for why it is built this way, what broke, and where AI was and wasn't used.

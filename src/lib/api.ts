@@ -1,5 +1,6 @@
 // Talks to our server and remembers who is logged in.
 import { useSyncExternalStore } from 'react';
+import { GUEST_DOMAIN } from '../shared/guest.ts';
 
 export interface Session { token: string; user: { id: string; name: string; email: string; role: 'fan' | 'admin'; shirt?: string | null } }
 export class ApiError extends Error { constructor(message: string, readonly status: number, readonly retryAfterMs = 0, readonly code?: string) { super(message); } }
@@ -38,5 +39,5 @@ export async function api<T>(path: string, body?: unknown, headers?: (h: Headers
 /** One tap for a judge or a fan in a hurry. It is a real account with a random password. */
 export async function joinAsGuest() {
   const id = crypto.randomUUID();
-  setSession(await api<Session>('/api/auth/signup', { email: `guest-${id}@guest.cricketoclock.app`, password: crypto.randomUUID(), name: `Fan ${id.slice(0, 4).toUpperCase()}` }));
+  setSession(await api<Session>('/api/auth/signup', { email: `guest-${id}${GUEST_DOMAIN}`, password: crypto.randomUUID(), name: `Fan ${id.slice(0, 4).toUpperCase()}` }));
 }

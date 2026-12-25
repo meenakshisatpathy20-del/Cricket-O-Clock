@@ -16,7 +16,7 @@ import { buildFacts } from './ai/facts.ts';
 import { ABUSE, FINE } from './ai/moderation-examples.ts';
 import { isAbusive, locallyAbusive } from './ai/moderation.ts';
 import { aiStatus } from './ai/provider.ts';
-import { logIn, requireAdmin, requireUser, signUp, userFrom, wearShirt } from './auth.ts';
+import { keepGuest, logIn, requireAdmin, requireUser, signUp, userFrom, wearShirt } from './auth.ts';
 import { publish, redisReady } from './bus.ts';
 import { config } from './config.ts';
 import { room, viewers } from './hub.ts';
@@ -29,6 +29,7 @@ import { ballsAfter, blockedLines, cycleBalls, fanStats, getMatch, lastFansPlaye
 const typed = z.string().transform((s) => s.replace(/[\p{Cc}\u200e\u200f\u202a-\u202e\u2066-\u2069]+/gu, ' '));
 const email = z.string().trim().toLowerCase().pipe(z.email('Enter a valid email address').max(200));
 const signupBody = z.object({ email, password: z.string().min(6, 'Password needs at least 6 characters').max(200), name: typed.pipe(z.string().trim().min(1, 'Enter your name').max(40).refine((n) => !locallyAbusive(n), 'Please choose a friendlier name')) });
+const keepBody = signupBody.omit({ name: true });
 const loginBody = z.object({ email, password: z.string().min(1).max(200) });
 const predictionBody = z.object({ innings: z.union([z.literal(1), z.literal(2)]), over: z.number().int().min(1), bucket: z.enum(BUCKETS), cycle: z.number().int().min(0).optional() });
 const chatBody = z.object({ text: typed.pipe(z.string().trim().min(1, 'Write a message first').max(280, 'Keep it under 280 characters')), id: z.uuid().optional() });
@@ -82,6 +83,11 @@ export function addApi(app: FastifyInstance) {
     const session = await logIn(b.email, b.password);
     if (!session) { failedLogins(b.email, true); return reply.code(401).send({ error: 'Wrong email or password' }); }
     return session;
+  });
+  // A guest adds an email and password, and keeps their points, seat and badges.
+  app.post('/api/auth/keep', { preHandler: [gentle('keep', 10), requireUser] }, async (req, reply) => {
+    const b = keepBody.parse(req.body);
+    return await keepGuest(req.user, b.email, b.password) ?? reply.code(409).send({ error: 'That email already has an account, or this account already has an email.' });
   });
   app.get('/api/auth/me', { preHandler: requireUser }, async (req) => ({ user: req.user }));
 

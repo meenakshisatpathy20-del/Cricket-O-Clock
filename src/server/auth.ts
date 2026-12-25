@@ -1,7 +1,8 @@
 import { hash, verify } from '@node-rs/argon2';
 import { SignJWT, jwtVerify } from 'jose';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import type { FastifyReply, FastifyRequest } from 'fastify';
+import { isGuest } from '../shared/guest.ts';
 import { config } from './config.ts';
 import { db, randomSecret, schema as t, settingOr } from './db/index.ts';
 
@@ -29,6 +30,20 @@ const tokenFor = (u: User) => new SignJWT({}).setProtectedHeader({ alg: 'HS256' 
 export async function signUp(email: string, password: string, name: string) {
   const [row] = await db.insert(t.users).values({ email, name, passwordHash: await hash(password), role: 'fan' }).onConflictDoNothing().returning();
   return row ? { token: await tokenFor(safe(row)), user: safe(row) } : null;
+}
+
+/** Gives a guest an email and password on the same account. Null if the email is taken or the account is no longer a guest. */
+export async function keepGuest(user: User, email: string, password: string) {
+  if (!isGuest(user) || isGuest({ email })) return null;
+  const passwordHash = await hash(password);
+  try {
+    const [row] = await db.update(t.users).set({ email, passwordHash }).where(and(eq(t.users.id, user.id), eq(t.users.email, user.email))).returning();
+    return row ? { token: await tokenFor(safe(row)), user: safe(row) } : null;
+  } catch (err: any) {
+    // The database allows each email once, even if two people ask at the same moment.
+    if ((err.cause?.code ?? err.code) === '23505') return null;
+    throw err;
+  }
 }
 
 export async function logIn(email: string, password: string) {

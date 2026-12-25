@@ -1,5 +1,6 @@
 // The hackathon contract, tested from outside through HTTP and WebSocket, on two real servers that share Redis.
 // The AI is a stand-in that takes two seconds and sometimes lies, so we can test that neither matters.
+import { randomUUID } from 'node:crypto';
 import { type ChildProcess, spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { SignJWT } from 'jose';
@@ -41,7 +42,7 @@ const fakeAi = createServer(async (req, res) => {
 
 function start(port: number) {
   const child = spawn('node', ['--import', 'tsx', 'src/server/index.ts'], {
-    env: { ...process.env, NODE_ENV: 'production', WEB: 'off', PORT: String(port), DATABASE_URL: DB, REDIS_URL: REDIS, JWT_SECRET: 'test-secret-that-is-long-enough-for-hs256', ADMIN_EMAIL: 'boss@example.com', ADMIN_PASSWORD: 'boss-password', AI_PROVIDER: 'openai', AI_BASE_URL: 'http://localhost:3910', AI_API_KEY: 'fake', AI_MODEL: 'used-up,fake,used-up', SIM_BALLS_PER_MINUTE: '1000000', BALL_INTERVAL_MS: '1000' },
+    env: { ...process.env, NODE_ENV: 'production', WEB: 'off', PORT: String(port), DATABASE_URL: DB, REDIS_URL: REDIS, JWT_SECRET: 'test-secret-that-is-long-enough-for-hs256', ADMIN_EMAIL: 'boss@example.com', ADMIN_PASSWORD: 'boss-password', AI_PROVIDER: 'openai', AI_BASE_URL: 'http://localhost:3910', AI_API_KEY: 'fake', AI_MODEL: 'used-up,fake,used-up', AI_DAILY_LIMIT: '1000000', SIM_BALLS_PER_MINUTE: '1000000', BALL_INTERVAL_MS: '1000' },
   });
   child.stderr.on('data', (d) => logs.push(String(d)));
   servers.push(child);
@@ -84,6 +85,18 @@ describe('background fans', () => {
 });
 
 describe('M1 accounts and roles', () => {
+  it('lets a guest add an email and keep the same account, once, and never takes over someone else\'s', async () => {
+    const id = randomUUID(), name = 'Fan Keep', email = `keep-${id}@example.com`;
+    const guest = (await call(A, '/api/auth/signup', { body: { email: `guest-${id}@guest.cricketoclock.app`, password: randomUUID(), name } })).body, other = await newFan(A);
+    const keep = (token?: string, mail = email) => call(B, '/api/auth/keep', { token, body: { email: mail, password: 'new-secret', role: 'admin' } });
+    expect((await keep()).status).toBe(401);
+    expect((await keep(guest.token, other.email)).status).toBe(409);
+    const tries = await Promise.all([keep(guest.token), keep(guest.token)]);
+    expect(tries.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(tries.find((r) => r.status === 200)!.body.user).toMatchObject({ id: guest.user.id, email, name, role: 'fan' });
+    expect((await call(A, '/api/auth/login', { body: { email, password: 'new-secret' } })).body.user.id).toBe(guest.user.id);
+    expect((await keep(other.token, `x-${email}`)).status).toBe(409);
+  });
   it('health is exactly {status: ok}', async () => expect((await call(A, '/api/health')).body).toEqual({ status: 'ok' }));
   it('signs up and logs in, on either server', async () => {
     const f = await newFan(A);
