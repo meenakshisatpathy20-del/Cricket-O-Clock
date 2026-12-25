@@ -171,14 +171,18 @@ describe('M2 and M3 live feed', () => {
     // Save a ball without telling either server, exactly as if the message were still on its way.
     process.env.DATABASE_URL = DB;
     const { bowl } = await import('../../src/server/store.ts'), { pool } = await import('../../src/server/db/index.ts');
+    let last = 0;
     for (let i = 0; i < 5; i++) {
       const { ball } = (await bowl('practice'))!;
+      last = ball.seq;
       const c = await Client.open(i % 2 ? A : B, 'practice', ball.seq);
       const welcome = await until('welcome', () => c.of('welcome')[0]);
       expect([welcome.reset, welcome.replaying, welcome.lastSeq]).toEqual([false, 0, ball.seq]);
       c.close();
     }
     await pool.end();
+    // Both servers find those balls in the database within a second. Wait, or the next test starts from an old score.
+    for (const s of [A, B]) await until('caught up', async () => (await call(s, '/api/matches/practice')).body.match.lastSeq >= last);
   });
   it('starts a fan again when their number is from the future', async () => {
     const c = await Client.open(A, 'demo', 99_999_999);
