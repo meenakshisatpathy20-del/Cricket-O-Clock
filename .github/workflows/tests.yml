@@ -42,9 +42,9 @@ jobs:
       - run: npm ci
       - name: Start the same five parts as on AWS
         run: |
-          # GitHub's machine may already run a web server. A new AWS server doesn't.
+          # GitHub's machine may already use these ports: stop its web server, and share with its own proxy by using one address only.
           sudo ss -ltnp '( sport = :80 or sport = :443 )'; sudo systemctl stop nginx apache2 2>/dev/null || true
-          printf 'SITE=localhost\nADMIN_PASSWORD=ci-password-1\nDB_PASSWORD=ci\n' > deploy/.env
+          printf 'SITE=localhost\nBIND=127.0.0.1:\nADMIN_PASSWORD=ci-password-1\nDB_PASSWORD=ci\n' > deploy/.env
           bash deploy/update.sh start
           for i in $(seq 1 20); do docker compose -f deploy/docker-compose.yml cp caddy:/data/caddy/pki/authorities/local/root.crt /tmp/ca.crt && break; sleep 2; done
           sleep 5

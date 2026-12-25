@@ -30,7 +30,8 @@ services:
     image: caddy:2-alpine
     restart: unless-stopped
     logging: *log
-    ports: ['80:80', '443:443']
+    # BIND is empty on a real server. The GitHub rehearsal sets it, because GitHub's machine uses port 443 itself.
+    ports: ['${BIND:-}80:80', '${BIND:-}443:443']
     environment: { SITE: '${SITE:?}' }
     volumes: ['./Caddyfile:/etc/caddy/Caddyfile:ro', 'certificates:/data']
   app1: { <<: *app, build: .. }
