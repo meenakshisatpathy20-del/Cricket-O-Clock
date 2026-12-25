@@ -54,7 +54,8 @@ The ball never waits for the AI. If the AI is slow, wrong or switched off, fans 
 2. The browser remembers the last number it has. After a lost connection it asks for `/ws?matchId=demo&since=812`.
 3. The server sends the missed balls and adds the fan to the live list in one step with nothing awaited (`join` in `src/server/hub.ts`). Node.js runs one thing at a time, so no new ball can slip in between.
 4. If Redis loses a message, a server notices the gap in the numbers and reads the database. It also checks once a second in case nothing arrives.
-5. If the fan is ahead of the server they land on, the server reads the database first.
+5. If the gap is older than the 1,500 balls in memory, `longJoin` sends the older ones from the database first, a page at a time, then finishes with the same single step.
+6. If the fan is ahead of the server they land on, the server reads the database first.
 
 ## How predictions stay fair
 
@@ -127,6 +128,7 @@ Code works out every fact. The AI only chooses words, and code checks those word
 |---|---|
 | One app server | They reconnect to the other and get what they missed. It bowls the next ball |
 | Redis | Servers find new balls in the database, up to a second later. Rate limits are counted on each server |
+| The database is damaged | `deploy/backup.sh restore` puts back the copy made before the last update |
 | Postgres | The match pauses. Pages show the last score and say so. It carries on when the database is back |
 | Only the WebSocket, blocked by the fan's network | Balls arrive by ordinary requests every 2 seconds. A real connection is tried again now and then |
 | The AI | Built-in and library lines, and answers from the scorebook |
@@ -138,10 +140,10 @@ Code works out every fact. The AI only chooses words, and code checks those word
 |---|---|
 | One program for pages, API and WebSocket | Scaling each part on its own. One is much simpler to run and explain |
 | One small server in Mumbai for everything | If that whole machine fails, the site is down. For a real launch: a managed Postgres and app servers in two zones |
-| Recent balls kept in memory, 1,500 of them | After more than an hour away, a fan gets the current match and not every ball in between |
+| Recent balls kept in memory, 1,500 of them | An older gap is read from the database, a page at a time and four fans at once, so it takes a little longer |
 | Both servers may try to bowl, and a lock picks one | A wasted check now and then, in exchange for no "leader" to elect or lose |
 | Limits on free AI, spread through the day | A fresh AI line on every ball |
-| Simulated cricket with invented players | Real matches. A real feed would replace `src/engine/simulator.ts` and leave the rest as it is |
+| Simulated cricket with invented players | Real matches. A real feed would be a second `BallSource` in `src/server/source.ts` and leave the rest as it is |
 
 At about 10 times the fans, add app servers, since they share nothing but Postgres and Redis. The first thing to give way would be the leaderboard query after each over, which should then be stored instead of worked out.
 

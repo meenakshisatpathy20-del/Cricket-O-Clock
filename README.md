@@ -135,7 +135,7 @@ Built with Next.js, React, TypeScript, Fastify, plain WebSockets, Postgres and R
 
 ## What went wrong
 
-Every innings has a few played-and-missed. The full list of 50 is in [DECISIONS.md](DECISIONS.md). My favourites:
+Every innings has a few played-and-missed. The full list of 54 is in [DECISIONS.md](DECISIONS.md). My favourites:
 
 - **A player called Will.** "Who will win?" was refused, because the app thought we were asking about him.
 - **An overconfident forecast.** When it said 90%, teams won 71% of the time. It was fitted again on 5,000 simulated matches and is now tested against different ones.
@@ -192,14 +192,17 @@ It works without an AI key: every ball gets a built-in line, and Ask answers fro
 | `npm test` | Cricket rules over 3,000 random matches, every figure checked again by a second scorer written differently, win chance against real outcomes, moderation and AI checks |
 | `npm run test:contract` | The whole brief from outside, on two servers: 300 reconnects under load, 100 predictions at once, a server killed mid-match, an AI that is slow and lies |
 | `npm run test:live -- https://your-link` | The exact contract on a running site: routes, status codes, and a WebSocket held open, cut and resumed |
-| `node tests/phone.cjs https://your-link` | 320 and 375 px screens, a lost seat, expired messages, no TV spoilers, one match turning into the next |
+| `node tests/phone.cjs https://your-link` | 320, 375 and 390 px screens, a lost seat, expired messages, no TV spoilers, one match turning into the next |
 | `BASE_URL=... npm run test:load` | Many fans, a fifth cut off and returned, every ball counted |
 | `BASE_URL=... npm run eval` | Ask accuracy, including trick questions |
+| `npm run test:outage` | Redis killed for ten seconds mid-match, with fans on two servers |
 | `npm run eval:ai` | A real AI model in all four jobs. Set the `AI_` values first |
 | `node tests/browser.cjs <address>` | A real browser through lost signal, an expired login and a phone clock five hours wrong (needs Playwright) |
 | `node tests/a11y.cjs <address>` | WCAG A and AA checks on every screen, both themes (needs Playwright) |
 
-All of these run on GitHub for every push, except the load test and the two AI checks. The live contract test runs there against a full copy of the AWS set-up.
+All of these run on GitHub for every push, except the load test, the Redis outage and the two AI checks. The live contract test runs there against a full copy of the AWS set-up.
+
+**[Evidence](docs/EVIDENCE.md)** has the real output: live and local kept apart, with dates, settings and the results that weren't good.
 
 Measured on one development machine, so without internet delay: 1,000 fans with 200 cut off, 5,000 deliveries, none missed or repeated, slowest 25 ms.
 
@@ -233,7 +236,7 @@ The contract from the brief, plus a few extras. Errors look like `{ "error": "..
 | `POST /api/auth/signup`, `/login` | `{token, user}`. The role is always `fan`, whatever is sent |
 | `POST /api/auth/keep` | `{email, password}`. Turns a guest into a full account with the same points. 409 if the email is taken |
 | `GET /api/matches` | Includes `demo`, with `nextOver` for predictions |
-| `GET /api/matches/:id/balls?since=<seq>` | Oldest first. Holds the newest 1,500 (over an hour); older gaps get the newest 1,500 |
+| `GET /api/matches/:id/balls?since=<seq>` | Oldest first, from the database, up to 1,500 (over an hour) at a time. Ask again from the last `seq` for more. `since=0` gives the newest 1,500 |
 | `WS /ws?matchId=<id>&since=<seq>` | Missed balls first, then live. Only real balls use `"type":"ball"`. No login needed |
 | `POST /api/matches/:id/predictions` | `{innings, over, bucket}`. Overs count from 1, as in the ball messages. 409 once started or repeated. Optional `cycle` ties it to one match |
 | `GET /api/matches/:id/leaderboard` | Points, streak, accuracy. Doesn't reset between matches |
@@ -263,7 +266,7 @@ AI was used heavily to build this, and this is the honest account.
 | Work | What the AI did | What I did, and how it was checked |
 |---|---|---|
 | Research and plan | Read the brief, looked at other cricket apps, suggested ideas | Chose the name, the direction and what to leave out |
-| Code | An AI coding assistant wrote most of it | Decided the features and look, tried the app and sent it back for changes. Checked by types, 190+ unit tests and contract tests on two servers |
+| Code | An AI coding assistant wrote most of it | Decided the features and look, tried the app and sent it back for changes. Checked by types, 220+ unit tests and contract tests on two servers |
 | Cricket maths | Wrote the rules, then a second scorer in a different way | The two must agree on every figure over 3,000 random matches |
 | Tests | Wrote them, including ones that attack our own API | They run on every push. They found most of the bugs in [DECISIONS.md](DECISIONS.md) |
 | Look and wording | Drafts of screens and text | I asked for a light theme, then rejected the plain white one for a cricket ground |
@@ -279,20 +282,21 @@ The main ones: the match is simulated, the win chance is an estimate for our sim
 
 <details><summary><b>The full list</b></summary>
 
-- Real cricket data is not connected. The simulator is the only source.
+- Real cricket data is not connected. The simulator is the only source, behind one small interface in `src/server/source.ts` that a real feed would fill.
 - Win chance is fitted to our simulator, so it is an estimate for this match, not for real cricket.
 - The chat word rules were tuned on our own phrases. Real chat will be harder; the AI check helps but isn't perfect.
 - The AI check catches wrong numbers, names, places and events. It can't judge style, so an odd sentence can still get through.
 - Play this ball and If only are for fun. They never change the real score or the leaderboard, and the result is our simulator's estimate, good to about 3 points.
 - Fresh AI lines are written only while someone is watching, within a daily limit (`AI_DAILY_LIMIT`). On Groq's free plan that is about an hour of every-ball lines a day. A quarter can be used at once and the rest opens through the day; when it runs short, wickets and boundaries get the fresh lines first. Every other ball gets a line from a library of more than 300, written with AI before launch, or an earlier fresh one. Names, place and score are filled in from the ball and checked again. A paid plan removes the limit.
-- The chat filter (word rules, then AI) got 40 of 40 hard messages right in our last test with the AI on. Without the AI, the word rules caught 7 of 20 new insults we had not written rules for, and more after we added rules, so new wording can still slip past them. Any fan can report a message: it disappears for them at once, and for everyone after three reports. An admin's report removes it at once. Three guest accounts could work together to hide a harmless message.
+- The chat filter (word rules, then AI) got 40 of 40 hard messages right in our last test with the AI on. Without the AI, the word rules caught only 1 of 30 new insults that use no swear words, so while the AI is down more gets through ([the numbers](docs/EVIDENCE.md#does-the-chat-filter-work)). Any fan can report a message: it disappears for them at once, and for everyone after three reports. An admin's report removes it at once. Three guest accounts could work together to hide a harmless message.
 - Offline chat older than 15 minutes is not sent, and the fan is told. Taking a seat needs a connection.
 - Voice questions need a browser with speech recognition. On iPhone, alerts need the app on the Home Screen.
-- After more than an hour away, a fan gets the current match in full, not every ball in between.
+- A WebSocket replays up to 20,000 missed balls, about 14 hours. Further back, use `/balls` page by page, up to the 14 days we keep. The app itself opens the current match after about an hour away, because nobody wants to watch 1,500 old balls go by.
 - There is no limit on how many live connections one address may open, because a whole office or college can share one. A real launch would need protection in front of the server.
 - Balls and chat are deleted after 14 days to keep the database small. Points and results stay.
 - A guest can add an email on their player card and keep every point. One who loses their login before that can't get the account back. We send no email, so there is no password reset. Browser reports on the Proof page are sent without a login, so someone could inflate them.
 - A vote for player of the match needs a connection.
+- The database is copied on the same server before each update (`deploy/backup.sh`). Losing the whole machine would lose those copies too.
 
 </details>
 
