@@ -42,7 +42,7 @@ const fakeAi = createServer(async (req, res) => {
 
 function start(port: number) {
   const child = spawn('node', ['--import', 'tsx', 'src/server/index.ts'], {
-    env: { ...process.env, NODE_ENV: 'production', WEB: 'off', PORT: String(port), DATABASE_URL: DB, REDIS_URL: REDIS, JWT_SECRET: 'test-secret-that-is-long-enough-for-hs256', ADMIN_EMAIL: 'boss@example.com', ADMIN_PASSWORD: 'boss-password', AI_PROVIDER: 'openai', AI_BASE_URL: 'http://localhost:3910', AI_API_KEY: 'fake', AI_MODEL: 'used-up,fake,used-up', AI_DAILY_LIMIT: '1000000', SIM_BALLS_PER_MINUTE: '1000000', BALL_INTERVAL_MS: '1000' },
+    env: { ...process.env, NODE_ENV: 'production', WEB: 'off', PORT: String(port), DATABASE_URL: DB, REDIS_URL: REDIS, JWT_SECRET: 'test-secret-that-is-long-enough-for-hs256', TEST_LOGINS: 'on', ADMIN_EMAIL: 'boss@example.com', ADMIN_PASSWORD: 'boss-password', AI_PROVIDER: 'openai', AI_BASE_URL: 'http://localhost:3910', AI_API_KEY: 'fake', AI_MODEL: 'used-up,fake,used-up', AI_DAILY_LIMIT: '1000000', SIM_BALLS_PER_MINUTE: '1000000', BALL_INTERVAL_MS: '1000' },
   });
   child.stderr.on('data', (d) => logs.push(String(d)));
   servers.push(child);
@@ -85,6 +85,18 @@ describe('background fans', () => {
 });
 
 describe('M1 accounts and roles', () => {
+  it('has the README test logins, with a shared admin who can bowl but not abuse the power', async () => {
+    const login = (who: string, password: string) => call(A, '/api/auth/login', { body: { email: `${who}@test.cricketoclock.app`, password } });
+    // Anyone can guess wrongly at a shared login, and that must not lock judges out.
+    for (let i = 0; i < 12; i++) expect((await login('admin', 'wrong-pass')).status).toBe(401);
+    const fan = (await login('fan', 'howzat-fan')).body, boss = (await login('admin', 'howzat-admin')).body;
+    expect([fan.user.role, boss.user.role]).toEqual(['fan', 'admin']);
+    const bowl = (count: number) => call(A, '/api/matches/practice/simulate', { token: boss.token, body: { outcome: '1', count } });
+    expect([(await bowl(50)).status, (await bowl(50)).status]).toEqual([200, 429]);
+    expect((await call(A, '/api/crashes', { token: boss.token })).status).toBe(403);
+    const said = (await call(A, '/api/matches/practice/chat', { token: (await newFan(A)).token, body: { text: 'Lovely morning for it' } })).body.message.id;
+    expect((await call(A, `/api/matches/practice/chat/${said}/report`, { token: boss.token, body: {} })).body).not.toEqual({ hidden: true });
+  });
   it('lets a guest add an email and keep the same account, once, and never takes over someone else\'s', async () => {
     const id = randomUUID(), name = 'Fan Keep', email = `keep-${id}@example.com`;
     const guest = (await call(A, '/api/auth/signup', { body: { email: `guest-${id}@guest.cricketoclock.app`, password: randomUUID(), name } })).body, other = await newFan(A);

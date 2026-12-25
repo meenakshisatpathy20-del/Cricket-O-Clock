@@ -20,6 +20,7 @@ import { keepGuest, logIn, requireAdmin, requireUser, signUp, userFrom, wearShir
 import { publish, redisReady } from './bus.ts';
 import { config } from './config.ts';
 import { room, viewers } from './hub.ts';
+import { isTestLogin, TEST_ADMIN_BALLS } from './testlogins.ts';
 import { waitTime, waitToSpend } from './limits.ts';
 import { simulate } from './play.ts';
 import { isPushAddress, pushKey, removePush, savePush } from './push.ts';
@@ -73,15 +74,17 @@ export function addApi(app: FastifyInstance) {
 
   app.post('/api/auth/signup', async (req, reply) => {
     const b = signupBody.parse(req.body);
+    if (isTestLogin(b.email)) return reply.code(409).send({ error: 'That address is kept for the test logins.' });
     const session = await signUp(b.email, b.password, b.name);
     return session ? reply.code(201).send(session) : reply.code(409).send({ error: 'That email already has an account. Log in instead.' });
   });
   app.post('/api/auth/login', async (req, reply) => {
     const b = loginBody.parse(req.body);
-    const wait = failedLogins(b.email);
+    // Anyone may know the shared logins, so wrong guesses must not lock judges out of them.
+    const wait = isTestLogin(b.email) ? 0 : failedLogins(b.email);
     if (wait > 0) return tooMany(reply, wait, 'Too many wrong passwords. Try again in a few minutes.');
     const session = await logIn(b.email, b.password);
-    if (!session) { failedLogins(b.email, true); return reply.code(401).send({ error: 'Wrong email or password' }); }
+    if (!session) { if (!isTestLogin(b.email)) failedLogins(b.email, true); return reply.code(401).send({ error: 'Wrong email or password' }); }
     return session;
   });
   // A guest adds an email and password, and keeps their points, seat and badges.
@@ -156,7 +159,7 @@ export function addApi(app: FastifyInstance) {
     const id = matchId(req), message = z.uuid().parse((req.params as { message: string }).message);
     const wait = await waitTime(`chat-report:${req.user.id}`, 10, 60_000);
     if (wait > 0) return tooMany(reply, wait, 'That is a lot of reports. Try again in a minute.');
-    const done = await reportChat(id, message, req.user);
+    const done = await reportChat(id, message, isTestLogin(req.user.email) ? { id: req.user.id, role: 'fan' } : req.user);
     if (done === 'unknown') return reply.code(404).send({ error: 'No such message' });
     if (done === 'own') return reply.code(409).send({ error: 'You can’t report your own message' });
     if (done === 'hidden') { count('chat_hidden'); await publish('event', { type: 'chat_hidden', matchId: id, id: message }); }
@@ -222,8 +225,9 @@ export function addApi(app: FastifyInstance) {
 
   app.post('/api/matches/:id/simulate', { preHandler: [matchExists, requireAdmin] }, async (req, reply) => {
     const b = simulateBody.parse(req.body ?? {});
-    const wait = waitToSpend(`sim:${req.user.id}`, b.count, config.simBallsPerMinute, 60_000);
-    if (wait > 0) return tooMany(reply, wait, `At most ${config.simBallsPerMinute} simulated balls a minute`);
+    const most = isTestLogin(req.user.email) ? TEST_ADMIN_BALLS : config.simBallsPerMinute;
+    const wait = waitToSpend(`sim:${req.user.id}`, b.count, most, 60_000);
+    if (wait > 0) return tooMany(reply, wait, `At most ${most} simulated balls a minute`);
     return { balls: await simulate(matchId(req), b.outcome, b.count) };
   });
 
@@ -238,7 +242,7 @@ export function addApi(app: FastifyInstance) {
     else count(kind === 'rebuilt' ? 'sync_rebuilt' : ms > 3000 ? 'sync_slow' : 'sync_ok');
     return reply.code(202).send({ ok: true });
   });
-  app.get('/api/crashes', { preHandler: requireAdmin }, async () => ({ crashes: await recentCrashes() }));
+  app.get('/api/crashes', { preHandler: requireAdmin }, async (req, reply) => isTestLogin(req.user.email) ? reply.code(403).send({ error: 'The shared test admin can’t read crash reports' }) : ({ crashes: await recentCrashes() }));
 
   app.get('/api/push/key', async () => ({ key: pushKey() }));
   app.post('/api/matches/:id/push', { preHandler: [matchExists, gentle('push', 30)] }, async (req, reply) => { await savePush(matchId(req), pushBody.parse(req.body)); return reply.code(201).send({ ok: true }); });

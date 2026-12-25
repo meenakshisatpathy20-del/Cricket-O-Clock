@@ -5,6 +5,8 @@ x-app: &app
     DATABASE_URL: postgres://cricket:cricket@db:5432/cricket
     REDIS_URL: redis://redis:6379
     ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@cricketoclock.app}
+    # The two shared logins in the README, for judges. Remove this line to switch them off.
+    TEST_LOGINS: 'on'
     ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
     AI_PROVIDER: ${AI_PROVIDER:-gemini}
     AI_API_KEY: ${AI_API_KEY:-}
