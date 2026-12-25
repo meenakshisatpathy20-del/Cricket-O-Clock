@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 vi.hoisted(() => { process.env.DATABASE_URL ??= 'postgres://unused/unused'; delete process.env.AI_API_KEY; });
-import { checkCommentary, findInvention, rolesMixed } from '../../src/server/ai/check.ts';
+import { checkCommentary, findInvention, misusedNumber, rolesMixed } from '../../src/server/ai/check.ts';
 import { matchFacts } from '../../src/server/ai/match-facts.ts';
 import { buildFacts } from '../../src/server/ai/facts.ts';
 import { locallyAbusive } from '../../src/server/ai/moderation.ts';
@@ -57,6 +57,13 @@ describe('commentary check', () => {
   });
 });
 it('spots a number that is not in the facts', () => expect(findInvention('He has 46 runs', 'He has 45 runs')).toBe('number 46'));
+
+describe('a right number used for the wrong thing', () => {
+  const over = 'Over 1 of innings 1 gave 7 runs and 0 wickets.', top = 'The top scorer of the match is Kabir Sethia with 45 off 23 balls (3 fours, 1 six).';
+  // The first one is real: the live site said it, and the older check let it through because the over's own number is 1.
+  it.each([['The first over of the match yielded just 1 run.', over], ['Over 1 went for one run.', over], ['Over 1 gave 7 wickets!', over], ['He has 3 sixes.', top], ['He faced 45 balls.', 'He faced 23 balls and hit 45 runs.']])('refuses: %s', (text, facts) => expect(misusedNumber(text, facts)).not.toBeNull());
+  it.each([['The first over gave seven runs.', over], ['Over 1 went for 7 runs with 0 wickets.', over], ['Kabir Sethia leads with 45 runs from 23 deliveries, including three fours and one six!', top], ['There have been nine fours so far.', 'The match has had 9 fours and 1 six so far.'], ['They need 54 more runs from 33 balls.', 'Pakistan need 54 runs from 33 balls to win.'], ['They are 45/2 after 6.3 overs.', 'India are 45/2 after 6.3 overs, at 6.92 runs an over.']])('allows: %s', (text, facts) => expect(misusedNumber(text, facts)).toBeNull());
+});
 
 describe('moderation without AI', () => {
   it.each(ABUSE)('blocks: %s', (t) => expect(locallyAbusive(t)).toBe(true));

@@ -1,6 +1,6 @@
 // "Ask the match". Code works out the facts; the AI only chooses and words them; code checks the wording.
 import type { MatchState } from '../../shared/types.ts';
-import { findInvention, plainHyphens } from './check.ts';
+import { findInvention, misusedNumber, plainHyphens } from './check.ts';
 import { count } from './counters.ts';
 import type { Fact } from './facts.ts';
 import { matchFacts, REFUSAL, UNKNOWABLE } from './match-facts.ts';
@@ -30,7 +30,7 @@ export async function askMatch(question: string, m: MatchState, facts: Fact[], p
     const evidence = used.slice(0, 4).map((f) => f.text);
     // Numbers must come from the facts the AI says it used, not just from anywhere in the match. A trick question must not make it rude either.
     const words = plainHyphens(String(r.answer));
-    if (findInvention(words, evidence.join(' ')) || locallyAbusive(words)) { count('ask_corrected'); return { ...(local.length ? fromFacts() : { answer: evidence.join(' '), answered: true, evidence, source: 'facts' as const }), blocked: true }; }
+    if (findInvention(words, evidence.join(' ')) || misusedNumber(words, evidence.join(' ')) || locallyAbusive(words)) { count('ask_corrected'); return { ...(local.length ? fromFacts() : { answer: evidence.join(' '), answered: true, evidence, source: 'facts' as const }), blocked: true }; }
     count('ask_answered');
     return { answer: words.slice(0, 600), answered: true, evidence, source: 'ai' };
   } catch {

@@ -34,6 +34,21 @@ export function findInvention(text: string, facts: string): string | null {
   const stranger = [...text.matchAll(/(?<=[\p{Ll}\d,'’] )\p{Lu}\p{Ll}{2,}/gu)].find((m) => !has(facts, m[0]));
   return stranger ? `unknown name ${stranger[0]}` : null;
 }
+const COUNTED = '(runs?|wickets?|balls?|deliver(?:y|ies)|dots?|fours?|sixe?s?|extras?|overs?)';
+const PAIR = new RegExp(`(?<![\\d./])(\\d+(?:\\.\\d+)?) (?:(?!off|and|for|in|from)[a-z-]+ )?${COUNTED}(?![a-z])`, 'g');
+/**
+ * A right number used for the wrong thing. A real AI answered "the first over yielded just 1 run" from "Over 1 gave 7 runs":
+ * the 1 was in the facts, but as the over's own number. So "1 run" must be in the facts as runs, or as a number with no label.
+ */
+export function misusedNumber(text: string, facts: string): string | null {
+  const plain = (s: string) => s.toLowerCase().replace(new RegExp(`\\b(${WORDS.join('|')})(?= (?:[a-z-]+ )?${COUNTED}(?![a-z]))`, 'g'), (w) => String(WORDS.indexOf(w)));
+  const what = (unit: string) => (/^(d|b)/.test(unit) ? 'ball' : unit.startsWith('six') ? 'six' : unit.replace(/s$/, ''));
+  const pairs = (s: string) => [...s.matchAll(PAIR)].map((m) => `${Number(m[1])} ${what(m[2])}`);
+  const said = plain(facts), known = new Set(pairs(said));
+  const loose = new Set(numbersIn(said.replace(PAIR, ' ').replace(/\b(over|innings|wicket) \d+|\(\d+ to \d+\)/g, ' ')));
+  return pairs(plain(text)).find((p) => !known.has(p) && !loose.has(p.split(' ')[0])) ?? null;
+}
+
 /** Which words belong to which way of getting out. */
 const DISMISSALS: [RegExp, string][] = [[/\bbowled\b/i, 'bowled'], [/\b(caught|catch)\b/i, 'caught'], [/\bstumped\b/i, 'stumped'], [/\b(lbw|leg before)\b/i, 'lbw'], [/\brun out\b/i, 'run out']];
 
