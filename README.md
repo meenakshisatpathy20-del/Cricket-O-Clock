@@ -52,7 +52,7 @@ Fans in the same stand add their points together in the **Battle of the stands**
 
 ### Ball 3: think you'd have hit it?
 
-![A phone showing You hit a SIX, and the chance of winning moving from 69% to 75%](docs/ball-3.png)
+![A phone showing You hit a SIX, and the chance of winning moving from 89% to 92%](docs/ball-3.png)
 
 Everyone on the sofa would have played it better. Here's your chance. You face the same ball, and your timing decides the shot. Then your browser plays out the rest of the match 1,000 times with your shot and 1,000 times with the real one, and shows how far you'd have moved the result.
 

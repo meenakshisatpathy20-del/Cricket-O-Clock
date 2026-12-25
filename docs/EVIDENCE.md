@@ -29,7 +29,7 @@ Harder cases, all local and all run on every push except the second:
 | A fan more than 430 balls behind servers that remember only 200, while new balls arrive | Every ball, once, in order (`npm run test:contract`) |
 | Redis killed for 10 seconds mid-match, 40 fans on two servers (`npm run test:outage`) | 0 problems, slowest ball 755 ms |
 | 300 reconnects under load, and one of two servers killed mid-match | 0 problems (`npm run test:contract`) |
-| Postgres emptied, then put back from a copy | Checked on GitHub, in the `live-setup` job |
+| Postgres emptied, then put back from a copy | Ball 33 before, ball 35 after: nothing lost, and the match carried on (on GitHub, in the `live-setup` job) |
 
 ## Is "Ask the match" right?
 
