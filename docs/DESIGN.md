@@ -17,17 +17,20 @@ Contrast, where 4.5 is the WCAG AA minimum for text:
 
 | Pair | Light | Dark | |
 |---|---|---|---|
-| Main text on the page | 15.9 | 17.7 | Pass |
-| Main text on a card | 17.2 | 16.2 | Pass |
-| Quiet text on a card | 7.2 | 8.2 | Pass |
-| Quiet text on a raised area | 6.0 | 7.1 | Pass |
-| Green, for fours | 5.5 | 7.0 | Pass |
-| Amber, for sixes | 5.0 | 8.3 | Pass |
-| Error text | 6.5 | 9.3 | Pass |
-| Mark on a four | 5.5 | 7.7 | Pass |
-| Mark on a six, and the signal banner | 5.0 | 9.0 | Pass |
-| Mark on a wicket | 5.7 | 5.2 | Pass |
-| Mark on an extra | 7.9 | 8.9 | Pass |
+| Main text on the page | 12.4 | 17.7 | Pass |
+| Main text on a card | 15.3 | 16.2 | Pass |
+| Quiet text on the page | 6.6 | 8.9 | Pass |
+| Quiet text on a card | 8.2 | 8.2 | Pass |
+| Quiet text on a raised area | 6.8 | 7.1 | Pass |
+| Green, for fours | 5.3 | 7.0 | Pass |
+| Amber, for sixes | 5.7 | 8.3 | Pass |
+| Error text | 7.3 | 9.3 | Pass |
+| Scoreboard text | 11.1 | 15.5 | Pass |
+| Quiet scoreboard text | 8.1 | 11.2 | Pass |
+| Mark on a four | 8.0 | 8.0 | Pass |
+| Mark on a six | 9.2 | 9.2 | Pass |
+| Mark on a wicket | 7.6 | 7.6 | Pass |
+| Mark on an extra | 7.9 | 11.0 | Pass |
 
 `node tests/a11y.cjs` checks every screen in both themes.
 

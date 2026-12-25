@@ -1,75 +1,105 @@
+<div align="center">
+
 # Cricket O'Clock
 
-**It's always cricket o'clock.** A live, ball-by-ball cricket match centre with predictions, fan chat and an AI that can't make up a number. Built for the Krikbuzz Live brief (India AI Open 2026, Full Stack Developer, Build).
+**It's always cricket o'clock.**
 
-> **Live link:** https://13-200-76-138.sslip.io
+A live cricket match centre that never misses a ball and never makes up a number.
 
-![Cricket O'Clock on a phone](docs/screens.png)
+[**Watch the live match**](https://13-200-76-138.sslip.io) · [Architecture](ARCHITECTURE.md) · [Decisions and mistakes](DECISIONS.md) · [Test logins](#test-logins)
 
-The match is simulated, runs all day and never ends. Countries are real, players are invented.
+[![Tests](https://github.com/meenakshisatpathy20-del/Cricket-O-Clock/actions/workflows/tests.yml/badge.svg)](https://github.com/meenakshisatpathy20-del/Cricket-O-Clock/actions/workflows/tests.yml)
 
-## Try it in two minutes
+</div>
 
-Open the live link and follow the **Judge tour** under the score on every tab:
+![The live match, a view from your own seat, playing a ball yourself, and the AI refusing a trick question](docs/screens.png)
 
-1. **Predict an over.** Tap a range, then **Play as a guest**. Wait for the over to finish and read your receipt.
-2. **Pull the plug.** The connection is cut for 10 seconds, then you're told exactly what you missed. Send a chat message while it's cut, and a green badge shows when the server accepts it.
-3. **Play this ball.** Face the delivery the batter just faced and see how much your shot would have swung the match.
-4. **Trick the AI.** One tap asks "Who won the 1983 World Cup?" and shows it refused. Ask has more trick questions to try.
-5. **See the proof.** Run the 50-fan test in your own browser.
+## About
 
-Just below the tour, **Match my TV** holds back every spoiler. In **My seat**, take a seat and watch the next ball from there.
+You're on a train. It's the last over. The signal drops, and when it comes back the score has jumped by nine and you have no idea how.
 
-## What makes it different
+I built Cricket O'Clock for that moment. It's a live, ball-by-ball match centre where you can predict the next over, shout with other fans, watch from your own seat, and ask questions about the match. Lose your signal and it tells you exactly what you missed. Ask it something it can't know and it says so.
 
-**Play this ball.** The batter gets out, so you face the same ball. Your timing decides the shot, then your browser rebuilds the match to that moment and plays it out 1,000 times with your shot and 1,000 times with the real one. You see how much your shot would have changed the match. It works because a match here is only a list of balls, so any moment can be rebuilt exactly. **If only…** does the same for any ball in the commentary.
+It was built solo for the **Krikbuzz Live** brief in the India AI Open 2026 (Full Stack Developer, Build). The countries are real. The players and the match are simulated, so there is always a game on, at any hour.
 
-**Challenge a friend.** After your shot you get a card with the swing and a link. The link opens that exact ball for a friend, even after the match has ended. Their browser replays your shot too, so nobody can fake a result in the link.
+**Contents:** [Two-minute tour](#the-two-minute-tour) · [What's inside](#whats-inside) · [How it works](#how-it-works) · [What went wrong](#what-went-wrong) · [Test logins](#test-logins) · [Feature status](#feature-status) · [Run it](#run-it) · [Tests](#tests) · [API](#api) · [AI usage log](#ai-usage-log) · [Known limits](#known-limits) · [What's next](#whats-next)
 
-**Your seat in the stadium.** 336 free virtual seats. You watch the live match from your seat's angle, with the ball flying where the data says it went, beside the fans who took seats near you. Up to 20 bots fill a quiet ground. Each has "(bot)" in its name, gives its seat up to a real fan, stops chatting while people talk, and never appears in the prediction ranks. `BOTS=0` turns them off. Two fans can never get the same seat, even on two servers.
+## The two-minute tour
 
-**It keeps working without internet.** The scorecard, stadium, Play this ball, If only and Ask all run on the phone. Chat and predictions wait on the phone and are sent when you return. The server still decides: a prediction that arrives after its over began is refused, and you are told.
+Open the [live link](https://13-200-76-138.sslip.io) and follow the **Judge tour** under the score:
 
-**Battle of the stands.** Fans who sit in the same stand add their prediction points together, starting fresh every match. Share a link and a friend lands in your stand. When two or more fans (bots included) in a stand call an over exactly, the stand roars: a wave runs along it on the Stadium map. It is only for show; the points stay 10, 3 and 0.
+1. **Predict an over.** Tap a range, then **Play as a guest**. When the over ends you get your points and a receipt.
+2. **Pull the plug.** We cut your connection for 10 seconds, then tell you what you missed.
+3. **Play this ball.** Face the ball the batter just faced.
+4. **Trick the AI.** Ask who won the 1983 World Cup and watch it refuse.
+5. **See the proof.** Run the 50-fan test from your own browser.
 
-**Vote, badges and your own shirt.** Fans choose the player of the match. Badges and levels are worked out from settled predictions each time, so they can't be faked or disagree with the points.
+## What's inside
+
+### Lose your signal, not the match
+
+![A saved prediction with its receipt, and the message after a lost connection](docs/live.png)
+
+Every ball has a number. When your phone comes back it says "I last saw ball 1,683", and gets everything after it, in order, once. The yellow message above is that catch-up.
+
+Offline, the scorecard, the stadium and even Ask keep working on the phone. Chat and predictions wait and are sent when you return. The server still decides: a prediction that arrives after its over has begun is refused, and you're told why.
+
+### Predict the over
+
+Pick 0–5, 6–10 or 11+ before the over starts. The right range is 10 points and the one beside it is 3. Your receipt names the ball it was saved after, so nobody can say you guessed late. Fans in the same stand add their points together in the **Battle of the stands**.
+
+### Play this ball yourself
+
+The batter got out. Could you have done better? You face the same ball, and your timing decides the shot. Then your browser plays out the rest of the match 1,000 times with your shot and 1,000 times with the real one, and shows how far you would have moved the result. Send the exact same ball to a friend and see who wins.
+
+**If only…** does the same for any ball in the commentary: what if that wicket had been a six?
+
+### Your seat, the scorecard and the proof
+
+![The stadium map, the scorecard charts, and the 50-fan test after a run](docs/more.png)
+
+There are 336 free virtual seats, and the match is drawn from the angle of yours. Up to 20 bots keep a quiet ground company. Each one has "(bot)" in its name, gives up its seat to a real fan and never appears in the ranks.
+
+The **Proof** page lets you check our claims yourself: 50 connections with 10 cut off on purpose, the scorecard rebuilt from every ball, and a live count of AI lines we threw away.
+
+### An AI that knows when to stay quiet
+
+Code works out every number. The AI only chooses the words, and code checks those words before you see them. A line with a wrong name, number or place is thrown away and replaced. For your questions, it may use only a numbered list of facts from the scorebook. If the answer isn't there, you're told so instead of getting a guess.
+
+### On a big screen
+
+![The match centre on a laptop](docs/desktop.png)
+
+### Fixing what annoys fans
 
 | Common complaint about cricket apps | What we did |
 |---|---|
 | Ads during the big moment | No ads |
-| Alerts and scores that spoil a delayed stream | **Match my TV** holds everything back by up to 90 seconds |
-| "Did I miss a ball?" | Numbered balls, a gap-free catch-up, and a message saying what you missed |
-| AI that invents facts | Code works out every number. The AI only chooses words, and code checks them |
-| Hard to follow without looking | **Radio mode** speaks every ball; screen readers hear the big moments |
-
-## Run it
-
-To put it online on AWS with one template, see [deploy/README.md](deploy/README.md).
-
-With Docker (two servers, Postgres and Redis):
-
-```bash
-docker compose up --build
-```
-
-Then open http://localhost:3000. Without Docker you need Node 22 and Postgres:
-
-```bash
-cp .env.example .env && npm ci && npm run build && node --env-file=.env --import tsx src/server/index.ts
-```
-
-It works without an AI key: every ball gets a built-in line, and Ask answers from the scorebook. Set `AI_API_KEY` (Gemini, Groq or OpenRouter) for AI wording. Set `ADMIN_EMAIL` and `ADMIN_PASSWORD` to create the admin account; there is no default password.
+| Alerts that spoil a delayed stream | **Match my TV** holds everything back by up to 90 seconds |
+| "Did I miss a ball?" | Numbered balls and a message saying what you missed |
+| AI that invents facts | Every line is checked against the ball |
+| Hard to follow without looking | **Radio mode** speaks every ball, and screen readers hear the big moments |
 
 ## How it works
 
+One idea holds it together: **a match is only a numbered list of balls.** The score, the scorecard, the win chance and the "what ifs" are all worked out from that list by one function.
+
+```mermaid
+flowchart LR
+  bowl["Bowl a ball"] --> save["Save ball, score and<br/>prediction points together"] --> send["Send to every fan"]
+  save --> ai["AI writes a line"] --> check{"Does it match<br/>the ball?"}
+  check -- yes --> better["Fans see the better line"]
+  check -- no --> keep["Keep a line that does"]
 ```
- simulator ──► one database transaction ──► Redis ──► every server ──► every fan
-               lock match row                         (memory of         (WebSocket)
-               save ball + new score                   recent balls)
-               lock and score predictions                  ▲
-                      │                                    │ later, as a separate message
-                      └──► AI wording ──► fact check ──────┘
-```
+
+- **No missed ball.** A ball is saved before it is sent. When a fan returns, sending what they missed and joining the live list happen in one uninterrupted step.
+- **Fair predictions.** Bowling a ball and saving a prediction lock the same database row, so a guess is either before the over or refused.
+- **The AI never slows the match.** The ball goes first. Better words follow, or don't.
+- **Two servers, no boss.** Either can bowl the next ball. We stopped one in the middle of a match and the other carried on.
+
+Built with Next.js, React, TypeScript, Fastify, plain WebSockets, Postgres and Redis. The diagrams, data model and trade-offs are in [ARCHITECTURE.md](ARCHITECTURE.md).
+
+<details><summary><b>Where to find things in the code</b></summary>
 
 | Part | File |
 |---|---|
@@ -86,14 +116,96 @@ It works without an AI key: every ball gets a built-in line, and Ask answers fro
 | Badges and levels, and the player shortlist | `src/engine/badges.ts`, `src/engine/impact.ts` |
 | Seats, and the view from one | `src/shared/seats.ts`, `src/lib/seatview.ts` |
 
-**The four promises, and the code that keeps them**
+</details>
 
-- **No missed ball.** A ball is saved before it is sent. When a fan returns, sending the missed balls and joining the live list happen in one uninterrupted step (`join` in `hub.ts`), so no ball can fall in between.
-- **Fair predictions.** Bowling a ball and saving a prediction lock the same database row. A prediction is either before the over's first ball or refused. A unique rule in the database allows one per fan per over.
-- **AI never slows the match.** The ball goes out first with a built-in line. AI wording follows as its own message, or not at all.
-- **AI never invents.** Each line is checked for numbers, names, places and events that aren't in the ball's data, and thrown away if it fails.
+## What went wrong
+
+The full list of 35 is in [DECISIONS.md](DECISIONS.md). My favourites:
+
+- **A player called Will.** "Who will win?" was refused, because the app thought we were asking about him.
+- **An overconfident forecast.** When it said 90%, teams won 71% of the time. It was fitted again on 5,000 simulated matches and is now tested against different ones.
+- **An invisible hyphen.** One AI model types "long‑off" with a special hyphen, and a wrong fielding place slipped past our fact check.
+- **A filter that looked better than it was.** Our chat rules passed every example we had written, then caught only 7 of 20 new insults. That's why the AI check and the report button stay.
+
+## Test logins
+
+| Who | Email | Password | Can do |
+|---|---|---|---|
+| Fan | `fan@test.cricketoclock.app` | `howzat-fan` | Everything a fan can |
+| Admin | `admin@test.cricketoclock.app` | `howzat-admin` | Also force the next ball, from the panel on the Live tab or with `POST /api/matches/:id/simulate` |
+
+Or tap **Play as a guest**. Both logins are shared and public on purpose, so the admin one is limited: about 60 simulated balls a minute, no crash reports, and no removing a fan's message alone. The site owner has a separate admin account.
+
+## Feature status
+
+| Part of the brief | Status |
+|---|---|
+| Accounts, and fan and admin roles | Done |
+| Always-live match, a ball at least every 3 seconds | Done |
+| Live updates and catching up after a lost connection | Done, on two servers |
+| Predict the over, points and leaderboard | Done |
+| Fan chat with moderation and limits | Done |
+| AI commentary, innings summaries and Ask the match | Done. Free AI plan, so not every line is fresh ([limits](#known-limits)) |
+| Tests, Docker, one-command start, live link | Done |
+| Extras: play the ball, if only, seats, stand battles, offline mode, push alerts, radio, TV delay | Done. Push alerts and voice need a browser that supports them |
+| Real cricket data | Not done, on purpose: the match is simulated |
+
+## Run it
+
+To put it online on AWS with one template, see [deploy/README.md](deploy/README.md).
+
+With Docker (two servers, Postgres and Redis):
+
+```bash
+docker compose up --build
+```
+
+Then open http://localhost:3000. Without Docker you need Node 22 and Postgres:
+
+```bash
+cp .env.example .env    # every setting is explained inside
+npm ci && npm run build && node --env-file=.env --import tsx src/server/index.ts
+```
+
+It works without an AI key: every ball gets a built-in line, and Ask answers from the scorebook. Set `AI_API_KEY` (Gemini, Groq or OpenRouter) for AI wording. Set `ADMIN_EMAIL` and `ADMIN_PASSWORD` to create the admin account; there is no default password.
+
+## Tests
+
+| Command | What it proves |
+|---|---|
+| `npm test` | Cricket rules over 3,000 random matches, every figure checked again by a second scorer written differently, win chance against real outcomes, moderation and AI checks |
+| `npm run test:contract` | The whole brief from outside, on two servers: 300 reconnects under load, 100 predictions at once, a server killed mid-match, an AI that is slow and lies |
+| `npm run test:live -- https://your-link` | The exact contract on a running site: routes, status codes, and a WebSocket held open, cut and resumed |
+| `node tests/phone.cjs https://your-link` | 320 and 375 px screens, a lost seat, expired messages, no TV spoilers, one match turning into the next |
+| `BASE_URL=... npm run test:load` | Many fans, a fifth cut off and returned, every ball counted |
+| `BASE_URL=... npm run eval` | Ask accuracy, including trick questions |
+| `npm run eval:ai` | A real AI model in all four jobs. Set the `AI_` values first |
+| `node tests/browser.cjs <address>` | A real browser through lost signal, an expired login and a phone clock five hours wrong (needs Playwright) |
+| `node tests/a11y.cjs <address>` | WCAG A and AA checks on every screen, both themes (needs Playwright) |
+
+Measured on one development machine, so without internet delay: 1,000 fans with 200 cut off, 5,000 deliveries, none missed or repeated, slowest 25 ms.
+
+On a simulated slow phone and connection, the score appears in about 2.7 seconds and the page doesn't jump while loading (layout shift under 0.02).
+
+<details><summary><b>How three real AI models did</b></summary>
+
+Real AI, tested on Groq's free plan. Its limit is per model, so three are used:
+
+| Model | Used for | Commentary lines that passed the checks | Ask | Insults blocked, friendly messages blocked by mistake |
+|---|---|---|---|---|
+| Qwen 3.8 27B | Ask and chat | 13 of 15 | 14 of 14 | 28 of 28, 0 of 32 |
+| GPT-OSS 120B | Commentary, summaries | 12 of 15 | 14 of 14 | 8 of 8, 0 of 12 |
+| GPT-OSS 20B | Commentary, summaries | 14 of 15 | 14 of 14 | 8 of 8, 2 of 12 |
+
+A line that doesn't pass is replaced by an earlier AI line or the built-in one. The Qwen chat numbers add a second set of 40 harder messages in English, Hindi and Hinglish, with clearer instructions. The other two saw only the first set, with the older instructions. Its 2 test summaries both passed.
+
+These are small tests. Run `npm run eval:ai` to measure your own model; `AI_PER_MINUTE=8` keeps it inside a free plan.
+
+</details>
 
 ## API
+
+<details><summary><b>Every address, and our choices where the brief was open</b></summary>
 
 The contract from the brief, plus a few extras. Errors look like `{ "error": "..." }`.
 
@@ -120,37 +232,30 @@ The contract from the brief, plus a few extras. Errors look like `{ "error": "..
 
 Choices where the brief was open: "3 for the next one" means the bucket beside the right one. Wides, no-balls and byes count towards the over. A chase won mid-over is scored on the runs made. Overs never bowled are cancelled, not marked wrong.
 
-## Tests
+</details>
 
-| Command | What it proves |
-|---|---|
-| `npm test` | Cricket rules over 3,000 random matches, every figure checked again by a second scorer written differently, win chance against real outcomes, moderation and AI checks |
-| `npm run test:contract` | The whole brief from outside, on two servers: 300 reconnects under load, 100 predictions at once, a server killed mid-match, an AI that is slow and lies |
-| `npm run test:live -- https://your-link` | The exact contract on a running site: routes, status codes, and a WebSocket held open, cut and resumed |
-| `node tests/phone.cjs https://your-link` | 320 and 375 px screens, a lost seat, expired messages, no TV spoilers, one match turning into the next |
-| `BASE_URL=... npm run test:load` | Many fans, a fifth cut off and returned, every ball counted |
-| `BASE_URL=... npm run eval` | Ask accuracy, including trick questions |
-| `npm run eval:ai` | A real AI model in all four jobs. Set the `AI_` values first |
-| `node tests/browser.cjs <address>` | A real browser through lost signal, an expired login and a phone clock five hours wrong (needs Playwright) |
-| `node tests/a11y.cjs <address>` | WCAG A and AA checks on every screen, both themes (needs Playwright) |
+## AI usage log
 
-Measured on one development machine, so without internet delay: 1,000 fans with 200 cut off, 5,000 deliveries, none missed or repeated, slowest 25 ms.
+AI was used heavily to build this, and this is the honest account.
 
-Real AI, tested on Groq's free plan. Its limit is per model, so three are used:
+| Work | What the AI did | What I did, and how it was checked |
+|---|---|---|
+| Research and plan | Read the brief, looked at other cricket apps, suggested ideas | Chose the name, the direction and what to leave out |
+| Code | An AI coding assistant wrote most of it | Decided the features and look, tried the app and sent it back for changes. Checked by types, 180+ unit tests and contract tests on two servers |
+| Cricket maths | Wrote the rules, then a second scorer in a different way | The two must agree on every figure over 3,000 random matches |
+| Tests | Wrote them, including ones that attack our own API | They run on every push. They found most of the bugs in [DECISIONS.md](DECISIONS.md) |
+| Look and wording | Drafts of screens and text | I asked for a light theme, then rejected the plain white one for a cricket ground |
+| Commentary library | Wrote 300+ lines | An earlier set was poor and thrown away. A test checks each line against simulated matches |
+| Set-up on AWS | Wrote the template | I created and run the server |
+| Documents | Drafted them | Kept to what the code and tests show |
 
-| Model | Used for | Commentary lines that passed the checks | Ask | Insults blocked, friendly messages blocked by mistake |
-|---|---|---|---|---|
-| Qwen 3.8 27B | Ask and chat | 13 of 15 | 14 of 14 | 28 of 28, 0 of 32 |
-| GPT-OSS 120B | Commentary, summaries | 12 of 15 | 14 of 14 | 8 of 8, 0 of 12 |
-| GPT-OSS 20B | Commentary, summaries | 14 of 15 | 14 of 14 | 8 of 8, 2 of 12 |
-
-A line that doesn't pass is replaced by an earlier AI line or the built-in one. The Qwen chat numbers add a second set of 40 harder messages in English, Hindi and Hinglish, with clearer instructions. The other two saw only the first set, with the older instructions. Its 2 test summaries both passed.
-
-These are small tests. Run `npm run eval:ai` to measure your own model; `AI_PER_MINUTE=8` keeps it inside a free plan.
-
-On a simulated slow phone and connection, the score appears in about 2.7 seconds and the page doesn't jump while loading (layout shift under 0.02).
+In the running app, AI words the commentary, answers and summaries, and takes a second look at chat. It never decides a score, a point or a fact. More in [DECISIONS.md](DECISIONS.md) and [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Known limits
+
+The main ones: the match is simulated, the win chance is an estimate for our simulator, and a free AI plan means not every line of commentary is fresh.
+
+<details><summary><b>The full list</b></summary>
 
 - Real cricket data is not connected. The simulator is the only source.
 - Win chance is fitted to our simulator, so it is an estimate for this match, not for real cricket.
@@ -163,8 +268,16 @@ On a simulated slow phone and connection, the score appears in about 2.7 seconds
 - Voice questions need a browser with speech recognition. On iPhone, alerts need the app on the Home Screen.
 - After more than an hour away, a fan gets the current match in full, not every ball in between.
 - Balls and chat are deleted after 14 days to keep the database small. Points and results stay.
-
 - A guest can add an email on their player card and keep every point. One who loses their login before that can't get the account back. We send no email, so there is no password reset. Browser reports on the Proof page are sent without a login, so someone could inflate them.
 - A vote for player of the match needs a connection.
 
-More: [design notes](docs/DESIGN.md) and [analytics events](docs/ANALYTICS.md). See [DECISIONS.md](DECISIONS.md) for why it is built this way, what broke, and where AI was and wasn't used.
+</details>
+
+## What's next
+
+- Real match data in place of the simulator. Only one file would change its job.
+- Commentary in Hindi and other Indian languages. Score questions in Hindi already work.
+- Private leagues, so an office or a family can have its own table.
+- A managed database and servers in two zones, before any real launch.
+
+More: [architecture](ARCHITECTURE.md), [design notes](docs/DESIGN.md) and [analytics events](docs/ANALYTICS.md). See [DECISIONS.md](DECISIONS.md) for why it is built this way, what broke, and where AI was and wasn't used.
