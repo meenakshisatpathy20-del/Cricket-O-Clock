@@ -1,6 +1,6 @@
 // Turns the match into plain sentences with exact numbers. "Ask the match" may use nothing else.
 import { bowlerIndex, currentInnings, runRate, toOvers } from '../../engine/rules.ts';
-import { winChance } from '../../engine/insight.ts';
+import { projected, winChance } from '../../engine/insight.ts';
 import { TEAMS } from '../../shared/teams.ts';
 import type { Ball, InningsState, MatchState } from '../../shared/types.ts';
 import { bestBatter, bestBowler } from './templates.ts';
@@ -24,6 +24,8 @@ export function buildFacts(m: MatchState, balls: Ball[], results: { text: string
       add('chase', `${name(inn.team)} need ${s(need, 'run')} from ${s(left, 'ball')} to win. The target is ${m.target} and the required rate is ${runRate(need, left).toFixed(2)}.`);
     } else add('chase', `This is the first innings, so there is no target yet. ${s(left, 'ball')} left in the innings.`);
     add('winner', `The match is still going. Our estimate puts ${name(inn.team)}'s chance of winning at ${winChance(m)}%.`);
+    const p = projected(m), one = m.inns[0];
+    add('projected', p ? `${name(inn.team)} are heading for about ${p.runs}/${p.wickets}. That is our estimate from how simulated innings finish.` : m.target !== null ? `${name(one.team)} finished on ${one.runs}/${one.wickets}, so ${name(inn.team)} need ${m.target} to win.` : inn.closed ? `${name(inn.team)} finished on ${inn.runs}/${inn.wickets}.` : 'It is too early to say where this innings is heading. An estimate starts after the first over.');
     const st = inn.batters[inn.striker], ns = inn.batters[inn.nonStriker];
     add('at_crease', inn.closed ? 'The innings has just ended.' : `At the crease: ${st.name} on strike with ${st.runs} off ${st.balls}, and ${ns.name} with ${ns.runs} off ${ns.balls}.`);
     if (inn.closed) add('bowling_now', 'Nobody is bowling right now. The innings has just ended.'); else { const w = inn.bowlers[bowlerIndex(inn)]; add('bowling_now', `${w.name} has the ball for ${name(inn.bowlingTeam)}, with ${w.wickets}/${w.runs} in ${toOvers(w.legal)} overs.`); }

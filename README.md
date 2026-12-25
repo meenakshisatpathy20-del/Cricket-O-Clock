@@ -64,6 +64,8 @@ Send that exact ball to a friend and settle it. **If only…** does the same for
 
 There are 336 free virtual seats, and the match is drawn from the angle of yours. Up to 20 bots keep a quiet ground company. Each one has "(bot)" in its name, gives up its seat to a real fan and never appears in the ranks.
 
+The scorecard also shows **where the innings is heading** and **how the match swung**: the win chance after every ball, with the one ball that moved it most. Both are plain formulas fitted to 5,000 simulated matches and tested on others. At half way the forecast is typically about 9 runs out. No AI guesses.
+
 Bigger screen? You get the whole ground.
 
 ![The match centre on a laptop, with the stadium, the live score and the commentary side by side](docs/desktop.png)
@@ -133,7 +135,7 @@ Built with Next.js, React, TypeScript, Fastify, plain WebSockets, Postgres and R
 
 ## What went wrong
 
-Every innings has a few played-and-missed. The full list of 48 is in [DECISIONS.md](DECISIONS.md). My favourites:
+Every innings has a few played-and-missed. The full list of 50 is in [DECISIONS.md](DECISIONS.md). My favourites:
 
 - **A player called Will.** "Who will win?" was refused, because the app thought we were asking about him.
 - **An overconfident forecast.** When it said 90%, teams won 71% of the time. It was fitted again on 5,000 simulated matches and is now tested against different ones.

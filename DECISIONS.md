@@ -76,6 +76,8 @@
 46. **The 14-day clean-up could eat a match in progress.** The practice match can stand still for weeks, and its older balls would have gone while it was still being played. The current match is now never touched. The clean-up also runs at start, because a server updated often never reached its six-hour timer.
 47. **Links shared from the live site had no picture.** They pointed at `localhost`, because the public address was never given to the build. A free website checker showed it.
 48. **Small things two UX checkers found.** Phones had no "This over" filter, the tabs were buttons and not links (so Back did nothing), some text was under 12 px, and the pinned score took too much of a small screen.
+49. **A reader saw 9/1 when the score was 69/1.** An AI reviewer read our page as text. The digits hang on separate plates, with no plain text behind them. The score is now also written out in words for screen readers and other tools. The same review found our button names unclear, so the odd ones now have a one-line explanation.
+50. **A forecast without a guess.** We were asked for an "AI prediction". Instead the projected score and the win-chance graph use formulas fitted to simulated matches, because a formula can be tested on other matches and a language model's hunch can't. While adding it, a wrong starting number would have hidden the graph from everyone; the unit test had the same mistake, so a real-browser check was added.
 
 **Ideas we turned down.** A 2x points bonus for a roaring stand would have broken the brief's 10, 3 and 0 scoring. A "captain's call" vote (spin or pace, pinch-hitter or anchor) would have needed made-up results, because our simulator has no such choices.
 

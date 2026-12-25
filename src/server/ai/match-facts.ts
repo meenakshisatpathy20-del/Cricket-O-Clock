@@ -58,6 +58,7 @@ export function matchFacts(question: string, m: MatchState, facts: Fact[]): Fact
     [/extras?|wides?|no.?balls?|\bbyes?\b/, `${inn}_extras`], [/\b(sixes|fours|boundaries|6s|4s)\b/, 'boundaries'], [/\bdots?\b/, 'dots'],
     [/who.*\b(bowling|bowler)\b|current bowler/, 'bowling_now'], [/on strike|at the crease|who.*\b(batting|batters?|batsm[ae]n)\b|kaun khel/, 'at_crease'],
     [/\bneed|target|\bchas|required|\brrr\b|(balls?|overs?|runs?) (are |is )?(left|remaining)|to win\b|kitne (run|ball)/, m.result ? 'result' : 'chase'],
+    [/project(ed|ion)|(predicted|expected|final|likely) (score|total)|heading for/, m.result ? 'result' : 'projected'],
     [/who.*\b(win|wins|winning|won|ahead)\b|win (chance|probab)|\bresult\b|kaun jeet|\bjeet/, m.result ? 'result' : 'winner'],
     [/batted first|who('s| is| are)? playing|which teams|format|how many overs (in|is) (the|this) match/, 'format'],
     [/which team|run.?rate|\bcrr\b|\bscore\b|how many (runs|wickets|overs)|\btotal\b|what'?s happening|summary|summari[sz]e|catch me up/, team || no !== m.innings ? `${inn}_total` : 'score'],

@@ -1,10 +1,11 @@
 'use client';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { Ball, InningsState, MatchState } from '../shared/types.ts';
 import { TEAMS } from '../shared/teams.ts';
 import { isLegal, runRate, toOvers } from '../engine/rules.ts';
+import { winHistory } from '../engine/insight.ts';
 import { Flag } from './Brand.tsx';
-import { plural } from '../lib/format.ts';
+import { ballName, plural } from '../lib/format.ts';
 
 export function Scorecard({ state, balls }: { state: MatchState; balls: Ball[] }) {
   const [which, setWhich] = useState<number | null>(null);
@@ -26,7 +27,7 @@ export function Scorecard({ state, balls }: { state: MatchState; balls: Ball[] }
         <table><thead><tr><th scope="col">Bowler</th><th scope="col">O</th><th scope="col"><abbr title="Maidens" className="no-underline">M</abbr></th><th scope="col">R</th><th scope="col">W</th><th scope="col">Econ</th></tr></thead>
           <tbody>{inn.bowlers.filter((b) => b.legal + b.wides + b.noballs > 0).map((b) => <tr key={b.name}><th scope="row">{b.name}</th><td>{toOvers(b.legal)}</td><td>{b.maidens}</td><td>{b.runs}</td><td><b>{b.wickets}</b></td><td>{b.legal ? runRate(b.runs, b.legal).toFixed(2) : '–'}</td></tr>)}</tbody></table>
       </div>
-      <Manhattan state={state} /><Worm state={state} balls={mine} /><Wagon inn={inn} balls={mine.filter((b) => b.innings === i + 1)} />
+      <Swing state={state} balls={mine} /><Manhattan state={state} /><Worm state={state} balls={mine} /><Wagon inn={inn} balls={mine.filter((b) => b.innings === i + 1)} />
       <Squads state={state} />
     </div>
   );
@@ -90,6 +91,36 @@ function Worm({ state, balls }: { state: MatchState; balls: Ball[] }) {
         {lines.map((l, i) => <g key={i}><polyline points={l.map((r, b) => `${x(b)},${y(r)}`).join(' ')} fill="none" stroke={colour(i)} strokeWidth="2" strokeLinejoin="round" /><circle cx={x(l.length - 1)} cy={y(l.at(-1)!)} r="4" fill={colour(i)} stroke="var(--surface)" strokeWidth="2" />{at !== null && l[at] !== undefined && <circle cx={x(at)} cy={y(l[at])} r="4" fill={colour(i)} stroke="var(--surface)" strokeWidth="2" />}</g>)}
       </svg>
       <p className="min-h-6 text-sm">{at === null ? <span className="text-muted">Move across the chart to compare any moment.</span> : `After ${toOvers(at)} overs: ${lines.map((l, i) => `${TEAMS[state.inns[i].team].code} ${l[at] ?? '–'}`).join(', ')}`}</p>
+    </figure>
+  );
+}
+
+/** How the win chance moved. Above the middle line the side that batted first is favourite, below it the other side is. */
+function Swing({ state, balls }: { state: MatchState; balls: Ball[] }) {
+  const [at, setAt] = useState<number | null>(null);
+  const story = useMemo(() => winHistory(state, balls), [state, balls]);
+  if (!story) return null;
+  const a = TEAMS[state.inns[0].team], b = TEAMS[state.inns[0].bowlingTeam], all = state.maxOvers * 12, top = 10, foot = H - B, mid = (top + foot) / 2;
+  const x = (n: number) => L + 12 + (n / all) * (W - L - 24), y = (c: number) => foot - (c / 100) * (foot - top);
+  const { line, swing } = story, last = line.at(-1)!, seen = at === null ? null : [...line].reverse().find((m) => m.ball <= at) ?? line[0];
+  const path = line.map((m) => `${x(m.ball)},${y(m.chance)}`).join(' '), area = `${x(0)},${mid} ${path} ${x(last.ball)},${mid}`;
+  const big = swing && balls.find((n) => n.seq === swing.seq), spot = swing && line[balls.findIndex((n) => n.seq === swing.seq) + 1];
+  const when = (n: number) => (n <= all / 2 ? `${toOvers(n)} overs` : `${toOvers(n - all / 2)} overs of the chase`);
+  const move = (e: React.PointerEvent<SVGSVGElement>) => { const r = e.currentTarget.getBoundingClientRect(); setAt(Math.max(0, Math.min(last.ball, Math.round((((e.clientX - r.left) / r.width) * W - L - 12) / (W - L - 24) * all)))); };
+  return (
+    <figure className="card"><figcaption className="mb-1 text-lg font-extrabold">How the match swung</figcaption>
+      <svg viewBox={`0 0 ${W} ${H}`} className="w-full touch-pan-y" role="img" aria-label={`Win chance over time, an estimate. Now ${a.name} ${last.chance}%, ${b.name} ${100 - last.chance}%.`} onPointerMove={move} onPointerDown={move} onPointerLeave={() => setAt(null)}>
+        <clipPath id="ahead"><rect x="0" y="0" width={W} height={mid} /></clipPath><clipPath id="behind"><rect x="0" y={mid} width={W} height={H} /></clipPath>
+        <polygon points={area} fill={colour(0)} opacity=".3" clipPath="url(#ahead)" /><polygon points={area} fill={colour(1)} opacity=".3" clipPath="url(#behind)" />
+        <line x1={x(0)} x2={x(all)} y1={mid} y2={mid} stroke="var(--control)" /><line x1={x(all / 2)} x2={x(all / 2)} y1={top} y2={foot} stroke="var(--border)" />
+        <g fill="var(--text)" fontSize="13" fontWeight="700"><text x="0" y={top + 12}>{a.code}</text><text x="0" y={foot - 2}>{b.code}</text></g>
+        <g fill="var(--muted)" fontSize="13" textAnchor="middle"><text x="14" y={mid + 4}>50%</text><text x={x(all / 4)} y={H - 5}>1st innings</text><text x={x(all * 0.75)} y={H - 5}>Chase</text></g>
+        <polyline points={path} fill="none" stroke="var(--text)" strokeWidth="2" strokeLinejoin="round" />
+        {seen && <line x1={x(seen.ball)} x2={x(seen.ball)} y1={top} y2={foot} stroke="var(--control)" />}
+        {spot && <circle cx={x(spot.ball)} cy={y(spot.chance)} r="4.5" fill="var(--six)" stroke="var(--surface)" strokeWidth="2" />}
+        <circle cx={x((seen ?? last).ball)} cy={y((seen ?? last).chance)} r="4.5" fill="var(--text)" stroke="var(--surface)" strokeWidth="2" />
+      </svg>
+      <p className="min-h-20 text-sm">{seen ? `After ${when(seen.ball)}: ${a.code} ${seen.chance}%, ${b.code} ${100 - seen.chance}%` : swing && big ? <><b>Biggest swing:</b> {state.inns.length > 1 ? `innings ${big.innings}, ` : ''}ball {ballName(big)}, {big.isWicket ? `${big.batter} out` : plural(big.totalRuns, 'run')}. {Math.abs(swing.by)} points to {swing.by > 0 ? a.name : b.name}. <span className="text-muted">Amber dot. An estimate, from a formula fitted to 5,000 simulated matches, not a guess by AI.</span></> : <span className="text-muted">An estimate, worked out after every ball.</span>}</p>
     </figure>
   );
 }

@@ -1,7 +1,7 @@
 import type { Ball, MatchState } from '../shared/types.ts';
 import { TEAMS } from '../shared/teams.ts';
 import { currentInnings, isLegal, runRate, toOvers } from '../engine/rules.ts';
-import { matchPulse, winChance } from '../engine/insight.ts';
+import { matchPulse, projected, winChance } from '../engine/insight.ts';
 import { ballName, kind, mark, plural } from '../lib/format.ts';
 import { Flag } from './Brand.tsx';
 
@@ -56,7 +56,7 @@ export const LastBalls = ({ balls }: { balls: Ball[] }) => (
 );
 
 export function Pulse({ state, last }: { state: MatchState; last?: Ball }) {
-  const inn = currentInnings(state), bat = TEAMS[inn.team], bowl = TEAMS[inn.bowlingTeam], p = winChance(state), beat = matchPulse(state, last?.runs, last?.isWicket);
+  const inn = currentInnings(state), bat = TEAMS[inn.team], bowl = TEAMS[inn.bowlingTeam], p = winChance(state), end = projected(state), beat = matchPulse(state, last?.runs, last?.isWicket);
   const st = inn.batters[inn.striker], ns = inn.batters[inn.nonStriker], bowler = inn.bowlers[Math.floor(inn.legal / 6) % inn.bowlers.length];
   return (
     <section aria-label="Match situation" className="px-3.5 pt-3">
@@ -67,6 +67,7 @@ export function Pulse({ state, last }: { state: MatchState; last?: Ball }) {
       </p>
       <div className="h-2.5 overflow-hidden rounded-full ring-1 ring-control" style={{ background: 'var(--b)' }}><div className="h-full border-r-[3px] border-bg transition-[width] duration-500" style={{ width: `${p}%`, background: 'var(--a)' }} /></div>
       <p className="mt-1 flex justify-between text-[13px] font-bold"><span>{bat.code} {p}%</span><span className="font-medium text-muted">Win chance (estimate)</span><span>{100 - p}% {bowl.code}</span></p>
+      {end && <p className="mt-2 text-[15px]">Heading for about <b>{end.runs}/{end.wickets}</b> <span className="text-muted">(estimate)</span></p>}
       {!inn.closed && <p className="mt-2 flex flex-wrap gap-x-4 text-[15px]"><span><b>{st.name}*</b> {st.runs} <span className="text-muted">({st.balls})</span></span><span>{ns.name} {ns.runs} <span className="text-muted">({ns.balls})</span></span><span className="text-muted">{bowler.name} {bowler.wickets}/{bowler.runs}</span><span className="text-muted">Stand {inn.partnership.runs} ({inn.partnership.balls})</span></p>}
       {state.freeHit && !state.result && <p className="mt-2 font-bold text-six">Free hit coming up!</p>}
     </section>

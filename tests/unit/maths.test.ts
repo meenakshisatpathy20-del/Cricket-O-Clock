@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { applyBall, newMatch, runRate, toOvers } from '../../src/engine/rules.ts';
 import { nextBall } from '../../src/engine/simulator.ts';
 import { ballsToLock, nextOver, openOver, pointsFor } from '../../src/engine/predictions.ts';
-import { matchPulse, winChance } from '../../src/engine/insight.ts';
+import { matchPulse, projected, winChance, winHistory } from '../../src/engine/insight.ts';
 import { buildFacts } from '../../src/server/ai/facts.ts';
 import { BUCKETS, type Ball, type BallFacts, type MatchState } from '../../src/shared/types.ts';
 
@@ -119,6 +119,25 @@ describe('estimates', () => {
         expect(winChance(harder)).toBeLessThanOrEqual(w);
       }
     });
+  });
+  it('projects the first innings to within about 11 runs at half way, without leaning high or low, on matches it was not fitted to', () => {
+    const rng = seeded(4242), miss: number[] = [];
+    for (let m = 0; m < 1200; m++) {
+      let said: ReturnType<typeof projected> = null;
+      const { s } = playMatch(m, rng, (x) => { if (x.innings === 1 && x.inns[0].legal < 6) expect(projected(x)).toBeNull(); if (x.innings === 1 && x.inns[0].legal === 30 && !said) said = projected(x); });
+      if (said) miss.push((said as { runs: number }).runs - s.inns[0].runs);
+    }
+    expect(miss.length).toBeGreaterThan(1000);
+    expect(Math.abs(sum(miss, (n) => n) / miss.length)).toBeLessThan(1.5);
+    expect(sum(miss, Math.abs) / miss.length).toBeLessThan(11);
+  }, 30_000);
+  it('draws a win history that starts at the first ball, ends with the winner and names the biggest swing', () => {
+    const { s, balls } = playMatch(5, seeded(55)), numbered = balls.map((b, i) => ({ ...b, seq: s.startSeq + 1 + i }));
+    const h = winHistory(s, numbered)!, moves = h.line.slice(1).map((m, i) => Math.abs(m.chance - h.line[i].chance));
+    expect(h.line.length).toBe(balls.length + 1);
+    expect(h.line.at(-1)!.chance).toBe(s.result!.winner === null ? 50 : s.result!.winner === s.inns[0].team ? 100 : 0);
+    expect(Math.abs(h.swing!.by)).toBe(Math.max(...moves));
+    expect(winHistory(s, numbered.slice(3))).toBeNull();
   });
   it('is realistic: over 1,500 matches, sides given about a 70% chance win about that often', () => {
     const rng = seeded(987654), groups = new Map<number, [number, number, number]>();
