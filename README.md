@@ -164,7 +164,7 @@ Or tap **Play as a guest**. Both logins are shared and public on purpose, so the
 | AI commentary, innings summaries and Ask the match | Done. Free AI plan, so not every line is fresh ([limits](#known-limits)) |
 | Tests, Docker, one-command start, live link | Done |
 | Extras: play the ball, if only, seats, stand battles, offline mode, push alerts, radio, TV delay | Done. Push alerts and voice need a browser that supports them |
-| Real cricket data | Not done, on purpose: the match is simulated |
+| Real cricket data | Done as replays: 19 real T20 World Cup finals. The live match is simulated, on purpose |
 
 ## Run it
 
