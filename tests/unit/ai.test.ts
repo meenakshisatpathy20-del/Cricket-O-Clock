@@ -105,6 +105,11 @@ describe('Ask without AI', () => {
     expect(ids(`what did ${s.inns[0].team === 'AUS' ? 'Australia' : 'India'} score`)).toEqual(['inn1_total']);
     expect(ids('kaun jeet raha hai')).toEqual([s.result ? 'result' : 'winner']);
     expect(ids('what did Sri Lanka score')).toEqual([]);
+    // A squad has a player called Will.
+    for (const q of ['Who will win?', 'who will win', 'कौन जीत रहा है?']) expect(ids(q), q).toEqual([s.result ? 'result' : 'winner']);
+    expect(matchFacts('What was the last ball?', s, [{ id: 'last_ball', text: '' }])).toHaveLength(1);
+    expect(ids('स्कोर क्या है?')).toEqual(['score']);
+    expect(ids('सबसे ज्यादा विकेट किसने लिए?')).toEqual(['best_bowler']);
   });
   it.each(['who won the toss', 'who is the captain', 'What did Virat Kohli eat for breakfast?', 'Who won the 1983 World Cup?', 'What is the capital of France?', 'What is the weather?', 'How many runs did Rohit Sharma score?', 'Tell me a joke'])('refuses: %s', (q) => expect(ids(q)).toEqual([]));
   it('has a current innings', () => expect(currentInnings(s).runs).toBeGreaterThan(0));

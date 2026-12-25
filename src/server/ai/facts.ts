@@ -36,7 +36,8 @@ export function buildFacts(m: MatchState, balls: Ball[], results: { text: string
   const bowlers = m.inns.map(bestBowler).filter(Boolean).sort((a, b) => b.wickets - a.wickets || a.runs - b.runs);
   if (bowlers[0]) add('best_bowler', bowlers[0].wickets ? `The best bowling figures are ${bowlers[0].name}'s ${bowlers[0].wickets}/${bowlers[0].runs} in ${toOvers(bowlers[0].legal)} overs.` : 'No bowler has taken a wicket yet.');
   const count = (f: (b: Ball) => boolean) => balls.filter(f).length;
-  add('boundaries', `The match has had ${s(count((b) => b.runs === 4), 'four')} and ${count((b) => b.runs === 6)} sixes so far.`);
+  const n6 = count((b) => b.runs === 6);
+  add('boundaries', `The match has had ${s(count((b) => b.runs === 4), 'four')} and ${n6} ${n6 === 1 ? 'six' : 'sixes'} so far.`);
   add('dots', `There have been ${s(count((b) => b.totalRuns === 0), 'dot ball')} in the match.`);
   for (const [id, word, plural, get] of [['most_sixes', 'six', 'sixes', (b: { sixes: number }) => b.sixes], ['most_fours', 'four', 'fours', (b: { fours: number }) => b.fours]] as const) {
     const most = Math.max(...all.map((b) => get(b)));
@@ -61,6 +62,8 @@ export function buildFacts(m: MatchState, balls: Ball[], results: { text: string
   const stand = stands.sort((a, b) => b.runs - a.runs)[0];
   if (stand?.runs) add('best_stand', `The biggest partnership of the match is ${s(stand.runs, 'run')}, by ${name(stand.team)} for wicket ${stand.wicket}.`);
   const recent = balls.slice(-6);
+  const newest = recent.at(-1);
+  if (newest) add('last_ball', `The last ball was ${newest.over - 1}.${newest.ballInOver}, ${newest.bowler} to ${newest.batter}: ${newest.isWicket ? 'a wicket' : `${s(newest.totalRuns, 'run')}${newest.extraType ? ` (${newest.extraType === 'noball' ? 'no-ball' : newest.extraType === 'legbye' ? 'leg bye' : newest.extraType})` : ''}`}.`);
   if (recent.length) add('last_balls', `The last ${s(recent.length, 'ball')}: ${recent.map((b) => (b.isWicket ? 'wicket' : b.extraType ? `${b.totalRuns} (${b.extraType === 'noball' ? 'no-ball' : b.extraType === 'legbye' ? 'leg bye' : b.extraType})` : b.totalRuns)).join(', ')}.`);
 
   m.inns.forEach((i, n) => innings(i, n + 1));
@@ -68,7 +71,7 @@ export function buildFacts(m: MatchState, balls: Ball[], results: { text: string
     const k = `inn${no}`;
     const wideRuns = i.extras.wide + i.extras.noball + i.extras.bye + i.extras.legbye;
     add(`${k}_total`, `Innings ${no}: ${name(i.team)} ${i.closed ? 'finished on' : 'are on'} ${i.runs}/${i.wickets} in ${toOvers(i.legal)} overs.`);
-    add(`${k}_extras`, `${name(i.team)} have received ${s(wideRuns, 'extra')}: ${i.extras.wide} from wides, ${i.extras.noball} from no-balls, ${i.extras.bye} byes and ${i.extras.legbye} leg byes.`);
+    add(`${k}_extras`, `${name(i.team)} have received ${s(wideRuns, 'extra')}: ${i.extras.wide} from wides, ${i.extras.noball} from no-balls, ${s(i.extras.bye, 'bye')} and ${s(i.extras.legbye, 'leg bye')}.`);
     if (bestBatter(i).runs > 0) add(`${k}_top`, `${name(i.team)}'s top scorer is ${bestBatter(i).name} with ${bestBatter(i).runs} off ${bestBatter(i).balls}.`);
     i.batters.forEach((b, x) => add(`${k}_bat${x + 1}`, `${b.name} (${name(i.team)}) scored ${s(b.runs, 'run')} off ${s(b.balls, 'ball')} with ${s(b.fours, 'four')} and ${b.sixes} sixes, strike rate ${b.balls ? ((b.runs / b.balls) * 100).toFixed(1) : '0.0'}, ${b.out ? `out ${b.out}` : 'not out'}.`));
     i.bowlers.filter((b) => b.legal + b.wides + b.noballs > 0).forEach((b, x) => add(`${k}_bowl${x + 1}`, `${b.name} (${name(i.bowlingTeam)}) has bowled ${toOvers(b.legal)} overs for ${s(b.runs, 'run')} and ${s(b.wickets, 'wicket')}, economy ${runRate(b.runs, b.legal).toFixed(2)}.`));

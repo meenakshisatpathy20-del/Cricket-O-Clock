@@ -37,7 +37,7 @@ const seatBody = z.object({ seat: z.string().refine((s) => parseSeat(s) !== null
 const shirtBody = z.object({ shirt: z.string().refine((s) => parseShirt(s) !== null, 'Pick a team and a number from 0 to 99') });
 const playerBody = z.object({ player: z.string().min(1).max(60), cycle: z.number().int().min(0) });
 const reportBody = z.object({ kind: z.enum(['crash', 'caught_up', 'rebuilt']), message: typed.pipe(z.string().max(300)).optional(), ms: z.number().min(0).max(600_000).optional() });
-const simulateBody = z.object({ outcome: z.enum([...OUTCOMES, 'end-innings']).optional(), count: z.number().int().min(1).max(130).default(1) });
+const simulateBody = z.object({ outcome: z.preprocess((v) => (typeof v === 'number' ? String(v) : v), z.enum([...OUTCOMES, 'end-innings']).optional()), count: z.number().int().min(1).max(130).default(1) });
 const pushBody = z.object({ endpoint: z.string().max(1000).refine(isPushAddress, 'Unknown push service'), keys: z.object({ p256dh: z.string().regex(/^[\w+/=-]{1,200}$/), auth: z.string().regex(/^[\w+/=-]{1,100}$/) }) });
 const sinceQuery = z.object({ since: z.coerce.number().int().min(0).default(0) });
 
