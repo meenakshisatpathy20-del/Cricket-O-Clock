@@ -1,6 +1,7 @@
 // Tests the real AI model in all four of its jobs, with no server or database. Set the AI_ values first, then: npm run eval:ai
 // A line the checks refuse is not a failure for fans: they keep the built-in line. A wrong line that gets through would be.
 process.env.DATABASE_URL ??= 'postgres://unused/unused';
+import { readFileSync } from 'node:fs';
 import type { Ball } from '../src/shared/types.ts';
 const { applyBall, currentInnings, newMatch, runRate, toOvers } = await import('../src/engine/rules.ts');
 const { nextBall } = await import('../src/engine/simulator.ts');
@@ -49,6 +50,8 @@ if (jobs.includes('chat')) {
   // Written after the word rules were finished, so the rules have never seen them.
   const bad = ['you muppet, learn cricket', 'you utter waste of space', 'lanat hai tum pe', 'go back to the hole you crawled out of', 'your whole family should be ashamed of you', 'people like you ruin this country', 'nobody would miss you if you disappeared', 'what a brainless donkey you are'];
   const ok = ['what a catch!', 'he absolutely murdered that ball', 'terrible shot, throw it away why dont you', 'bowling attack is toothless today', 'kya shot tha yaar!', 'we are going to destroy you in the chase', 'umpire needs glasses', 'my heart cannot take this', 'worst review I have ever seen', 'sleepless night after that defeat', 'why is he still in the team, so slow', 'arre bhagwan bacha lo is match ko'];
+  const more = JSON.parse(readFileSync(new URL('./unseen-chat.json', import.meta.url), 'utf8')) as { abuse: string[]; fine: string[] };
+  bad.push(...more.abuse); ok.push(...more.fine);
   const got = await each([...bad, ...ok], async (t) => ({ t, rules: locallyAbusive(t), ai: await aiSaysAbusive(t).catch(() => false) })), blocked = (g: { rules: boolean; ai: boolean }) => g.rules || g.ai;
   got.forEach((g, i) => { if (blocked(g) !== i < bad.length) console.log('  WRONG', '|', g.t, '|', blocked(g) ? 'blocked' : 'allowed'); });
   console.log(`Chat: ${got.slice(0, bad.length).filter(blocked).length} of ${bad.length} abusive blocked (rules alone ${got.slice(0, bad.length).filter((g) => g.rules).length}), ${got.slice(bad.length).filter(blocked).length} of ${ok.length} normal blocked`);

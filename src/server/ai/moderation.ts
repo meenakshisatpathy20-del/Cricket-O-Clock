@@ -10,10 +10,10 @@ pajeet chinki chinky libtard spastic muppet dipshit pisshead cocksucker tatte ch
 dumbass jackass dumbfuck stfu gtfo phuck phuk bakchod bakchodi rapist terrorist
 jhaatu nazi scum kutta kutte kutton
 kamina kamine lodu lauda lawda lavde loda lund jhant jhantu chodu tatti suar kutiya bewakoof ullu`.split(/\s+/);
-const HINDI = ['चूतिया', 'चुतिया', 'मादरचोद', 'बहनचोद', 'भेनचोद', 'भोसड़ी', 'भोसडी', 'गांडू', 'गाण्डू', 'रंडी', 'हरामी', 'हरामखोर', 'कमीना', 'कमीने', 'लौड़ा', 'कुतिया', 'कुत्ते', 'बेवकूफ'];
+const HINDI = ['तेरी शक्ल', 'चूतिया', 'चुतिया', 'मादरचोद', 'बहनचोद', 'भेनचोद', 'भोसड़ी', 'भोसडी', 'गांडू', 'गाण्डू', 'रंडी', 'हरामी', 'हरामखोर', 'कमीना', 'कमीने', 'लौड़ा', 'कुतिया', 'कुत्ते', 'बेवकूफ'];
 // Rude only when aimed at someone: "stupid shot" is cricket talk, "you are stupid" is not.
 // Only small joining words may stand between the two, so "you saw that stupid shot" is fine.
-const AIMED = /\b(you|u|ur|youre|tu|tum|tum sab|aap|he|she|they|hes|shes|theyre)\b(?:\s+(?:are|r|is|re|such|a|an|so|very|really|just|absolute|absolutely|total|complete|bloody|big|people|guys|fans|lot|all|hai|ho|ek|bade|bada|sab)){0,5}\s+(stupid|dumb|useless|pathetic|trash|garbage|loser|losers|worthless|disgusting|ugly|scum|filth|filthy|brainless|braindead|freak|freaks|fat|trashy|clown|clowns|animals|pigs|dogs|vermin|suck|sucks|kutta|kutte|gadha|gadhe|pagal|nalayak)\b/;
+const AIMED = /\b(you|u|ur|youre|tu|tum|tum sab|aap|he|she|they|hes|shes|theyre)\b(?:\s+(?:are|r|is|re|such|a|an|so|very|really|just|absolute|absolutely|total|complete|bloody|big|people|guys|fans|lot|all|hai|ho|ek|bade|bada|sab)){0,5}\s+(stupid|dumb|useless|pathetic|trash|garbage|loser|losers|worthless|disgusting|ugly|scum|filth|filthy|brainless|braindead|freak|freaks|fat|trashy|clown|clowns|animals|pigs|dogs|vermin|suck|sucks|kutta|kutte|gadha|gadhe|pagal|nalayak)\b(?! (?:against|versus) (?:spin|pace|swing|bounce|the short ball|left|right))/;
 const FAMILY = /\b(tera|teri|tere|tumhari|your|ur)\s+(baap|maa|ma|behen|behan|bhen|khandan|aukaat|aukat|mom|mum|mother|sister)\s+(\w+\s+)?(chor|ki|ka|kya|is a|hai|sucks)\b/;
 const HATE = [
   /\b(hate|kill|ban|hang|deport|kick out|get rid of)\s+(all\s+|these\s+|those\s+|the\s+|every\s+)*(muslims?|hindus?|christians?|sikhs?|jews?|dalits?|blacks?|gays?|lesbians?|trans|women|girls|indians|pakistanis?|bangladeshis?|foreigners|immigrants|refugees)\b/,
@@ -30,6 +30,21 @@ const INSULTS = [
   /\b(muslims?|hindus?|christians?|sikhs?|jews?|dalits?)\b.*\b(should|must|need to) (leave|go back|go|die|be banned|get out)\b/, /\b(women|girls|ladies|females) (dont|do not|cant|cannot) (know|understand|play|get)\b/,
 ];
 const AIMED_AFTER = /\b(stupid|dumb|useless|pathetic|worthless|disgusting|ugly)\s+(people|person|guy|girl|woman|man|fan|fans|you|loser|animal|animals)\b/;
+// Name-calling. The word alone can be cricket ("a rat between the wickets"), so it counts only next to the person it is thrown at.
+const NAME = '(?:clown|pig|rat|dog|donkey|monkey|snake|swine|cow|hag|freak|creep|coward|peasant|zombie|animal|vermin|cockroach|parasite|fatso|fatty|loser|scum|filth|gadh[aei]|bhikh?ari|nalayak|gaddar|besharam|ghatiya|neech|keede?|jaanwar|janwar|namard|napunsak|hijra|chhakka)';
+const NAMECALL = [
+  new RegExp(`\\b(you|u|ya) (?:\\w+ ){0,3}${NAME}s?$`), new RegExp(`\\b(you|u|youre|ur) (?:are |r )?(?:an? |such |all |the |old |ugly |dirty |fat |little |absolute |stupid )+${NAME}s?\\b(?! (?:of|between|with|in|on))`), new RegExp(`^(?:ugly|dirty|fat|filthy|black|stupid|old) ${NAME}s?\\b(?! (?:of|between|with|in|on))`),
+  new RegExp(`\\b(tu|tum|tum log|tum sab|aap|tere jaise|saal[ae]|chup) (?:\\w+ ){0,3}${NAME}\\b`), new RegExp(`\\b${NAME} (?:\\w+ ){0,2}(hai|ho) (tu|tum)\\b|\\b${NAME} (kahin|kahi) k[aei]\\b|\\b(desh|jaat|nalli) k[aei] ${NAME}\\b`), /\b(neech|low) (jaat|caste)\b/, /\bfatso\b|\bhijr[ae]\b|\binbred\b/,
+  /\b(tum log|tu|tum|you people|these people|they) (all )?(are all |are |breed|gaddar)\b.*\b(gaddar|rabbits|inbred|vermin|dirty|animals|filthy|rats|scum)\b|\bgaddar (ho|hai)\b/, /\b(all|typical|dirty) (dirty |filthy )*(foreigners|immigrants|outsiders)( are (dirty|filthy|scum|thieves|criminals))?$/,
+  /\b(you|u|youre|ur) (are |r )?(so )?(mentally (ill|sick|unstable)|a disgrace to (humanity|your|this)|ashamed of being born)\b|\bashamed of being born\b/, /\b(nobody|no one) (would |will |could )?(loves?|misse?s?|cares? about) (you|u)\b/, /\byour face\b.*\b(ugly|dog|punch|vomit)\b|\ba face only\b/,
+];
+/** Telling someone to hurt themselves or that you are coming for them, and the most common Hindi threats. */
+const HARM = [
+  /\bget (cancer|raped|killed|aids)\b/, /\bkill (all of )?(them|these people|those people)( all)?$/, /\bsee (you|u) (bleed|die|suffer|burn)\b/, /\bghus ke (marenge|maarenge|marunga|maarunga)\b/, /\bparents (must |should )?regret (you|u|having)\b/, /\b(you|u) are nothing but \w+$/,
+  /\b(drink|eat|swallow) (some )?(bleach|poison|acid|zeher|zehar)\b/, /\b(slit|cut) (your|ur) (\w+ )?(wrists?|veins?|throat)\b/, /\bdrop dead\b/, /\bi (know|have|got) (your|ur) (address|home|school|office)\b/, /\b(im|i am|we are) (coming|going) (to|for|at) (your|ur) (house|home|family|place)\b/,
+  /\b(hope|wish) (your|ur) (\w+ ){0,2}(burns?|dies?|crash(es)?|suffers?)\b/, /\byour (kids|children|family|parents|mother|wife) will (suffer|die|pay|cry|burn)\b/, /\b(zinda|jaan se|muh pe|mu pe) (\w+ )?(gaad|jala|maar|thook) ?(dunga|denge|dalunga|do)\b/, /\bpaida (hi )?ky[ou]n?\b/, /\bcrawl back\b.*\b(hole|cave|gutter)\b/, /\blick my\b/, /\b(mum|mom|mother) should have (swallowed|aborted)\b/,
+  /\b(women|girls|ladies|females|gays?|lesbians?|trans|muslims?|hindus?|dalits?)\b(?:\s\w+)* (belong (at|in)|should (not|never) be (allowed|on|in)|shouldnt be (allowed|on|in)|should be (fired|sent home|banned|jailed))\b/, /\b(gay|trans|black|white|brown|chinese) (boy|girl|man|woman|guy) go (home|back|away)\b/,
+];
 const THREATS = [
   /\b(kill|hang|hurt|shoot|drown) (yourself|urself|yourselves)\b/, /\bgo (and )?die\b/, /\b(hope|wish) (you|u|he|she|they|your \w+) (die|dies|get cancer|get killed)\b/,
   /\b(i|we|ill|well|im|gonna|will|going to)\b(?:\s+\w+){0,3}\s+(kill|murder|rape|stab|shoot|hurt|burn|find and) (you|u|ur|your|him|her|them)\b/,
@@ -56,7 +71,7 @@ export function locallyAbusive(text: string): boolean {
   return views(text).some((v) => {
     const words = v.trim().split(' ');
     return words.some((w) => WORDS.has(w) || (w.length > 3 && /^[a-z]+\*+[a-z]*$/.test(w) && ALWAYS.some((bad) => bad.length === w.length && [...w].every((c, i) => c === '*' || c === bad[i]))))
-      || AIMED.test(v) || AIMED_AFTER.test(v) || INSULTS.some((t) => t.test(v)) || FAMILY.test(v) || HATE.some((t) => t.test(v)) || THREATS.some((t) => t.test(v));
+      || AIMED.test(v) || AIMED_AFTER.test(v) || INSULTS.some((t) => t.test(v)) || FAMILY.test(v) || HATE.some((t) => t.test(v)) || THREATS.some((t) => t.test(v)) || NAMECALL.some((t) => t.test(v.trim())) || HARM.some((t) => t.test(v));
   });
 }
 
