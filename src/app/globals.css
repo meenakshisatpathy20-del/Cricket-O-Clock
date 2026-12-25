@@ -5,14 +5,23 @@
   --bg: #090d16; --surface: #111827; --raised: #1b2436; --border: rgba(255, 255, 255, 0.08); --control: #64748b;
   --text: #f1f5f9; --muted: #a3b1c6; --four: #10b981; --six: #f59e0b; --wicket: #ef4444; --extra: #a5b4fc;
   --on-accent: #090d16; --turf: #14432f; --danger-text: #fca5a5; --focus: #93c5fd; --series-1: #3987e5; --series-2: #d95926; --series-3: #a78bfa;
+  --stripe: rgba(255, 255, 255, 0.018); --leather: #a3182c;
   color-scheme: dark;
 }
 :root.daylight {
-  --bg: #f3f6fa; --surface: #fff; --raised: #e6ebf2; --border: rgba(15, 23, 42, 0.14); --control: #64748b;
-  --text: #141b2b; --muted: #4a5870; --four: #047857; --six: #b45309; --wicket: #c81e1e; --extra: #4338ca;
-  --on-accent: #fff; --turf: #a9d9b4; --danger-text: #b91c1c; --focus: #1d4ed8; --series-1: #2a78d6; --series-2: #eb6834; --series-3: #7c4dce;
+  --bg: #d5ebc4; --surface: #fffbf0; --raised: #f1e6c8; --border: rgba(40, 60, 24, 0.2); --control: #66705a;
+  --text: #16261b; --muted: #435140; --four: #047857; --six: #a34a06; --wicket: #b81c1c; --extra: #4338ca;
+  --on-accent: #fff; --turf: #7fbf6a; --danger-text: #a81616; --focus: #1d4ed8; --series-1: #2a78d6; --series-2: #c9501f; --series-3: #7c4dce;
+  --stripe: rgba(58, 128, 44, 0.09); --leather: #a3182c;
   color-scheme: light;
 }
+/* The hand-painted scoreboard: chalk on green, in both themes. Anything inside picks these colours up by itself. */
+.paint {
+  --bg: #0b3222; --surface: #0f4029; --raised: #1a5638; --border: rgba(255, 255, 255, 0.16); --control: #8fb59c;
+  --text: #fdf8e7; --muted: #c3dcc7; --four: #34d399; --six: #fbbf24; --wicket: #ff9a94; --extra: #c7d2fe; --on-accent: #0b2a1c; --danger-text: #fecaca; --focus: #fde68a;
+  color: var(--text); background: var(--surface);
+}
+:root:not(.daylight) .paint { --bg: #06180f; --surface: #0a2418; --raised: #143a27; }
 @theme inline {
   --color-bg: var(--bg); --color-surface: var(--surface); --color-raised: var(--raised); --color-line: var(--border); --color-control: var(--control);
   --color-ink: var(--text); --color-muted: var(--muted); --color-four: var(--four); --color-six: var(--six); --color-wicket: var(--wicket);
@@ -21,7 +30,7 @@
 }
 
 @layer base {
-  body { font: 500 16px/1.45 var(--font-sans); color: var(--text); background: var(--bg); font-variant-numeric: tabular-nums; }
+  body { font: 500 16px/1.45 var(--font-sans); color: var(--text); background: repeating-linear-gradient(90deg, var(--stripe) 0 64px, transparent 64px 128px) var(--bg); font-variant-numeric: tabular-nums; }
   button { cursor: pointer; touch-action: manipulation; transition: transform 0.12s ease-out, background-color 0.15s, border-color 0.15s; }
   button:active:enabled { transform: scale(0.96); }
   button:disabled { cursor: not-allowed; }
@@ -32,10 +41,12 @@
 
 @layer components {
   .wrap { max-width: 1080px; margin-inline: auto; }
-  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 14px; }
-  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 0 16px; border-radius: 12px; font-weight: 700; font-size: 15px; background: var(--text); color: var(--bg); }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 14px; box-shadow: 0 2px 0 var(--border); }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 0 16px; border-radius: 12px; font-weight: 700; font-size: 15px; background: var(--leather); color: #fff; }
+  /* A cricket ball's seam: two rows of stitches. */
+  .btn.w-full { background: linear-gradient(90deg, transparent 50%, var(--leather) 0) 0 5px / 12px 2px repeat-x, linear-gradient(90deg, transparent 50%, var(--leather) 0) 0 calc(100% - 5px) / 12px 2px repeat-x, linear-gradient(#f3c9c3, #f3c9c3) 0 5px / 100% 2px no-repeat, linear-gradient(#f3c9c3, #f3c9c3) 0 calc(100% - 5px) / 100% 2px no-repeat, var(--leather); }
   .btn:disabled { opacity: 0.55; }
-  .chip { display: inline-flex; align-items: center; gap: 7px; flex: none; min-height: 44px; padding: 0 14px; border: 1px solid var(--control); border-radius: 22px; font-size: 14px; font-weight: 700; white-space: nowrap; }
+  .chip { display: inline-flex; align-items: center; gap: 7px; flex: none; min-height: 44px; padding: 0 14px; border: 1px solid var(--control); border-radius: 22px; font-size: 14px; font-weight: 700; white-space: nowrap; background: var(--surface); }
   .chip:hover:enabled { border-color: var(--text); }
   .chip[aria-pressed='true'] { background: var(--text); color: var(--bg); }
   .field { width: 100%; min-width: 0; height: 48px; border-radius: 12px; border: 1px solid var(--control); background: var(--surface); padding: 0 14px; }
@@ -47,6 +58,8 @@
   .live-dot.off { background: var(--six); }
 
   .board { position: sticky; top: 0; z-index: 9; background: var(--surface); border-bottom: 1px solid var(--border); }
+  /* Number plates hung on the scoreboard. A plate swings in when its number changes. */
+  .plate { display: inline-block; min-width: 0.86em; margin-right: 3px; padding: 0 0.08em; border-radius: 6px; text-align: center; color: #16261b; background: linear-gradient(#fffbf0 49%, #e9dcb6 49% 51%, #f7edcf 51%); box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35); transform-origin: top; animation: hang 0.4s ease-out; }
   .board::before { content: ''; display: block; height: 5px; background: linear-gradient(90deg, var(--f1) 0 33.3%, var(--f2) 0 66.6%, var(--f3) 0); }
   .ball { flex: none; display: grid; place-items: center; min-width: 25px; height: 25px; padding: 0 4px; border-radius: 13px; font-size: 13px; font-weight: 800; background: var(--raised); }
   .ball.four { background: var(--four); color: var(--on-accent); }
@@ -105,7 +118,7 @@
   .clock { width: 112px; height: 112px; }
   .split { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 0 20px; align-items: start; }
   .split > .stage { position: sticky; top: 176px; }
-  .stage canvas { border-radius: 14px; }
+  .stage canvas { border-radius: 14px; margin-top: 12px; }
 }
 @keyframes beat { 0%, 45%, 100% { transform: scale(1); } 12% { transform: scale(1.12); } 24% { transform: scale(1); } 33% { transform: scale(1.06); } }
 @keyframes trace { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
@@ -114,6 +127,7 @@
 @keyframes fade { to { opacity: 0.45; } }
 @keyframes fly { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 @keyframes roar { 0%, 100% { opacity: 0; transform: none; } 50% { opacity: 1; transform: translateY(-5px); } }
+@keyframes hang { from { transform: rotateX(80deg); opacity: 0.3; } }
 @keyframes stamp { from { opacity: 0; transform: rotate(-3deg) scale(2.2); } }
 @keyframes arrive { from { opacity: 0; transform: translateY(-8px); } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

@@ -17,7 +17,7 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: "Cricket O'Clock", statusBarStyle: 'default' },
   openGraph: { title: "Cricket O'Clock", description: "It's always cricket o'clock.", type: 'website', images: ['/icon-512.png'] },
 };
-export const viewport: Viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover', themeColor: '#f3f6fa' };
+export const viewport: Viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover', themeColor: '#0b3222' };
 
 // Daylight is the default. This runs before the first paint, so a fan who chose floodlights never sees a white flash.
 const theme = `try{if(localStorage.getItem('coc:theme')==='night')document.documentElement.classList.remove('daylight')}catch(e){}`;

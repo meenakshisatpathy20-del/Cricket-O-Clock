@@ -11,7 +11,7 @@ Who it is for: a cricket fan on a phone, often with poor signal, who wants the s
 
 ## Colours
 
-Each colour is named by its job in `src/app/globals.css`, so a new theme is one new block. Light is the default and needs no JavaScript. We use a small set of named colours instead of ten shades of each, because unused shades are just extra download.
+Each colour is named by its job in `src/app/globals.css`, so a new theme is one new block. The page is mown grass, the cards are cream like cricket whites, main buttons are leather red with a stitched seam, and the score hangs on number plates on a green scoreboard. The scoreboard, top bar and tab bar share one class, `.paint`, that swaps the same colour names for chalk on green. Light is the default and needs no JavaScript. We use a small set of named colours instead of ten shades of each, because unused shades are just extra download.
 
 Contrast, where 4.5 is the WCAG AA minimum for text:
 

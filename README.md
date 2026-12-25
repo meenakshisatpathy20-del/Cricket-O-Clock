@@ -2,7 +2,7 @@
 
 **It's always cricket o'clock.** A live, ball-by-ball cricket match centre with predictions, fan chat and an AI that can't make up a number. Built for the Krikbuzz Live brief (India AI Open 2026, Full Stack Developer, Build).
 
-> **Live link:** _added when deployed_
+> **Live link:** https://13-200-76-138.sslip.io
 
 ![Cricket O'Clock on a phone](docs/screens.png)
 
@@ -10,7 +10,7 @@ The match is simulated, runs all day and never ends. Countries are real, players
 
 ## Try it in two minutes
 
-Open the live link and follow the **Judge tour** at the top of every tab:
+Open the live link and follow the **Judge tour** under the score on every tab:
 
 1. **Predict an over.** Tap a range, then **Play as a guest**. Wait for the over to finish and read your receipt.
 2. **Pull the plug.** The connection is cut for 10 seconds, then you're told exactly what you missed. Send a chat message while it's cut, and a green badge shows when the server accepts it.

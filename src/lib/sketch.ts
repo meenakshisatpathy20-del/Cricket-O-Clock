@@ -170,6 +170,14 @@ export class Sketch {
   }
   private stadium(now: number, light: boolean, party: boolean) {
     const { g, width: W } = this, colors = [this.batting.accent, this.bowling.accent];
+    const sky = g.createLinearGradient(0, 0, 0, 116);
+    sky.addColorStop(0, light ? '#8fcdf0' : '#0b1430'); sky.addColorStop(1, light ? '#e8f6fb' : '#24355c');
+    g.fillStyle = sky; g.fillRect(0, 0, W, 116);
+    if (light) {
+      this.circle(W * 0.5, 30, 12, '#fcd34d', this.ink, 1.6);
+      for (let i = 0; i < 8; i++) { const a = (i * Math.PI) / 4; this.line([[W * 0.5 + Math.cos(a) * 17, 30 + Math.sin(a) * 17], [W * 0.5 + Math.cos(a) * 23, 30 + Math.sin(a) * 23]], 1.8, '#d97706'); }
+      for (const [at, y] of [[0.24, 40], [0.74, 34]]) { g.fillStyle = '#fff'; g.beginPath(); for (const [dx, dy, r] of [[-14, 3, 8], [0, -2, 11], [14, 3, 8]]) { g.moveTo(W * at + dx + r, y + dy); g.arc(W * at + dx, y + dy, r, 0, 7); } g.fill(); }
+    }
     for (const x of [26, W - 26]) {
       this.line([[x, 112], [x, 34]], 2.5, this.ink);
       for (let i = 0; i < 6; i++) this.circle(x - 9 + (i % 3) * 9, 20 + Math.floor(i / 3) * 9, 3.2, light ? '#fff' : '#fde68a', this.ink, 1.2);
@@ -184,6 +192,7 @@ export class Sketch {
       if (party && (i + row) % 3 === 0) this.line([[x - 3, y - 3], [x - 6, y - 10]], 1.4, this.ink);
     }
     g.fillStyle = this.css('--turf'); g.fillRect(0, 116, W, HEIGHT);
+    g.fillStyle = 'rgba(255,255,255,.13)'; for (let x = 0; x < W; x += 96) { g.beginPath(); g.moveTo(x + 14, 116); g.lineTo(x + 58, 116); g.lineTo(x + 48, HEIGHT); g.lineTo(x, HEIGHT); g.fill(); }
     this.line([[0, 116], [W * 0.3, 115], [W * 0.7, 117], [W, 116]], 2, this.ink);
     g.fillStyle = light ? '#e2cd9a' : '#a98f5c';
     g.beginPath(); g.moveTo(48, GROUND - 5); g.lineTo(W - 92, GROUND - 5); g.lineTo(W - 78, GROUND + 9); g.lineTo(34, GROUND + 9); g.fill();
