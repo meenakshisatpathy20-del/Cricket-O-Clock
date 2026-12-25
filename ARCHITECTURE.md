@@ -128,6 +128,7 @@ Code works out every fact. The AI only chooses words, and code checks those word
 | One app server | They reconnect to the other and get what they missed. It bowls the next ball |
 | Redis | Servers find new balls in the database, up to a second later. Rate limits are counted on each server |
 | Postgres | The match pauses. Pages show the last score and say so. It carries on when the database is back |
+| Only the WebSocket, blocked by the fan's network | Balls arrive by ordinary requests every 2 seconds. A real connection is tried again now and then |
 | The AI | Built-in and library lines, and answers from the scorebook |
 | The fan's internet | The saved score, scorecard and Ask still work. Chat and predictions wait on the phone |
 

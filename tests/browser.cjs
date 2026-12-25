@@ -74,6 +74,21 @@ const earlyInOver = () => until('a fresh over', async () => { const m = await de
       check(`clock ${h}h: balls keep arriving`, grew); return { errors: f.errors };
     }])),
   };
+  for (const [how, act] of [['refuses', (ws) => ws.close()], ['never answers', () => {}]]) jobs[`a network that ${how} live connections`] = async () => {
+    const page = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage(), errors = [], seen = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.routeWebSocket(/\/ws/, act);
+    await page.goto(base);
+    const score = () => page.locator('header [data-testid=score]').getAttribute('aria-label');
+    const seq = () => page.evaluate(() => JSON.parse(localStorage.getItem('coc:match:demo') ?? 'null')?.state.seq ?? 0);
+    // The score on the page must always be one the server really had, never an empty card.
+    const real = new Set(), end = Date.now() + 16_000;
+    while (Date.now() < end) { const m = await demo(); real.add(`${m.score.runs} for ${m.score.wickets}`); seen.push(await score()); await page.waitForTimeout(300); }
+    check(`${how}: only real scores are shown`, seen.every((s) => real.has(s)), `${[...new Set(seen)]} not in ${[...real]}`);
+    check(`${how}: it is live anyway`, await page.locator('.live-dot:not(.off)').count() > 0 && !await page.locator('text=lost signal').count());
+    const a = await seq(); check(`${how}: balls keep arriving`, await until('new balls', async () => (await seq()) >= a + 3, 14_000).catch(() => false));
+    return { errors };
+  };
   // Side by side: each has its own browser window and account.
   await Promise.all(Object.entries(jobs).map(async ([name, job]) => {
     try { const r = await job(); if (r.said) console.log(`     ${r.said.match(/[^.]*(arrived in time|doesn’t count)\./)?.[0].trim()}`); check(`${name}: no page errors`, r.errors.length === 0, r.errors.join('; ')); } catch (err) { check(name, false, err.message.slice(0, 300)); }

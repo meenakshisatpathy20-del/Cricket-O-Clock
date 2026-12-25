@@ -33,12 +33,16 @@ export interface View {
   blocked: number[];
   /** While the plug is pulled: when it goes back in. */
   plugBack: number | null;
+  /** The network won't allow a live connection, so new balls are fetched every couple of seconds instead. */
+  slow: boolean;
   /** How the last reconnect went: balls caught up, and the time from starting to connect until live again. */
   caughtUp: { balls: number; ms: number } | null;
 }
 interface Welcome { type: 'welcome'; now: number; streamId: string; lastSeq: number; replaying: number; reset: boolean; truncated: boolean }
 
-const EMPTY: View = { status: 'loading', state: null, balls: [], fresh: 0, summaries: [], results: [], board: null, chat: null, seats: [], votes: null, settled: null, missed: null, savedAt: null, stands: [], playerVotes: null, roar: null, blocked: [], plugBack: null, caughtUp: null };
+/** How long a live connection may take to open before we fetch balls the ordinary way. */
+const OPEN_MS = 6000, FETCH_EVERY_MS = 2000, TRY_SOCKET_AGAIN = 15;
+const EMPTY: View = { status: 'loading', slow: false, state: null, balls: [], fresh: 0, summaries: [], results: [], board: null, chat: null, seats: [], votes: null, settled: null, missed: null, savedAt: null, stands: [], playerVotes: null, roar: null, blocked: [], plugBack: null, caughtUp: null };
 
 export class MatchFeed {
   view: View = EMPTY;
@@ -49,6 +53,11 @@ export class MatchFeed {
   private queue: { at: number; event: ServerEvent }[] = [];
   private held: { at: number; event: ServerEvent }[] = [];
   private received = 0;
+  /** An empty card for the match in progress. It is shown only once its balls are in, so nobody sees a false 0/0. */
+  private blank: MatchState | null = null;
+  private fetches = 0;
+  /** Goes up with every new attempt, so an old one that finishes late is ignored. */
+  private turn = 0;
   private streamId = '';
   private clockOffset = 0;
   private attempts = 0;
@@ -95,9 +104,10 @@ export class MatchFeed {
     this.drop();
     clearTimeout(this.retry);
     this.connectStarted = performance.now();
+    const turn = ++this.turn;
     try {
       const page = await api<{ state: MatchState; summaries: InningsSummary[]; results: PastResult[] }>(`/api/matches/${this.matchId}`);
-      if (!this.running || this.unplugged) return;
+      if (!this.running || this.unplugged || turn !== this.turn) return;
       // First visit: begin from an empty scorecard and ask for every ball of this match.
       if (!this.view.state || this.view.state.cycle < page.state.cycle - 1) this.begin(page.state);
       // With a TV delay, results and summaries the fan hasn't reached yet wait their turn.
@@ -106,6 +116,7 @@ export class MatchFeed {
       this.set({ summaries: page.summaries.filter((s) => seen(s.cycle, s.innings)), results: page.results.filter((r) => seen(r.cycle, 2)) });
       void this.loadSide();
     } catch (err) {
+      if (turn !== this.turn) return;
       if ((err as { status?: number }).status === 404) { this.set({ status: 'error' }); return; }
       this.lost();
       return;
@@ -113,7 +124,28 @@ export class MatchFeed {
     const socket = new WebSocket(`${location.origin.replace(/^http/, 'ws')}/ws?matchId=${this.matchId}&since=${this.received}`);
     this.socket = socket;
     socket.onmessage = (m) => { if (socket === this.socket) this.hear(JSON.parse(m.data)); };
-    socket.onclose = () => { if (socket === this.socket) this.lost(); };
+    // Some networks block WebSockets. If this one never says hello, the balls still come, by ordinary requests.
+    let greeted = false;
+    socket.addEventListener('message', () => { greeted = true; });
+    const giveUp = () => { if (socket === this.socket && !greeted) { this.drop(); this.fetches = 0; void this.fetchBalls(); } };
+    const patience = setTimeout(giveUp, this.view.slow ? 2000 : OPEN_MS);
+    socket.onclose = () => { clearTimeout(patience); if (greeted) { if (socket === this.socket) this.lost(); } else giveUp(); };
+  }
+  private async fetchBalls(): Promise<void> {
+    if (!this.running || this.unplugged) return;
+    const turn = ++this.turn;
+    try {
+      const { balls } = await api<{ balls: Ball[] }>(`/api/matches/${this.matchId}/balls?since=${this.received}`);
+      if (!this.running || this.unplugged || turn !== this.turn) return;
+      const back = this.view.status !== 'live';
+      if (back && this.wasLive && balls.length) this.set({ missed: { balls: 0, runs: 0, wickets: 0 }, status: 'syncing' });
+      for (const b of balls) { this.received = b.seq; this.queue.push({ at: b.ts + this.clockOffset, event: b }); }
+      this.release(back);
+      this.set({ slow: true });
+      if (back) this.nowLive();
+    } catch { if (turn === this.turn) this.lost(); return; }
+    // Now and then try for a real connection again. That also brings chat and the ranks up to date.
+    this.retry = setTimeout(() => void (++this.fetches % TRY_SOCKET_AGAIN ? this.fetchBalls() : this.connect()), FETCH_EVERY_MS);
   }
   private async loadSide() {
     const [board, chat, seats, players, checks] = await Promise.allSettled([
@@ -137,7 +169,8 @@ export class MatchFeed {
     this.queue = []; this.held = [];
     this.received = server.startSeq;
     this.wasLive = false;
-    this.set({ state: newMatch(server.cycle, server.startSeq, server.maxOvers), balls: [] });
+    this.blank = newMatch(server.cycle, server.startSeq, server.maxOvers);
+    this.set({ state: null, balls: [] });
   }
   /** Something doesn't add up, so forget everything and load the match again. */
   private startOver() { report('rebuilt'); this.set({ state: null }); void this.connect(); }
@@ -181,6 +214,7 @@ export class MatchFeed {
     if (e.type === 'welcome') {
       if (e.reset || e.truncated || (this.streamId && this.streamId !== e.streamId)) { this.streamId = e.streamId; return this.startOver(); }
       this.streamId = e.streamId;
+      if (this.view.slow) this.set({ slow: false });
       this.clockOffset = Date.now() - e.now;
       this.attempts = 0;
       this.replayLeft = e.replaying;
@@ -194,7 +228,7 @@ export class MatchFeed {
   }
   private nowLive() {
     this.wasLive = true;
-    this.set({ status: 'live' });
+    this.set({ status: 'live', state: this.view.state ?? this.blank });
     if (this.view.missed) { this.set({ caughtUp: { balls: this.view.missed.balls, ms: performance.now() - this.connectStarted } }); report('caught_up', { ms: this.view.caughtUp!.ms }); clearTimeout(this.missedTimer); this.missedTimer = setTimeout(() => this.set({ missed: null }), 8000); }
   }
 
@@ -209,6 +243,7 @@ export class MatchFeed {
     const newBalls: Ball[] = [];
     for (const e of due) {
       if (e.type === 'ball') {
+        v.state ??= this.blank;
         if (!v.state || e.seq <= v.state.seq) continue;
         if (e.seq !== v.state.seq + 1) return this.startOver();
         try { v.state = applyBall(v.state, e); } catch { return this.startOver(); }

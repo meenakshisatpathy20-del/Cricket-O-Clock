@@ -22,7 +22,7 @@ export function Predict({ compact = false, matchId, state, view, delayed, glow, 
   const [error, setError] = useState('');
   const over = nextOver(state), left = ballsToLock(state), key = `${over.cycle}-${over.innings}-${over.over}`;
   const load = useCallback(async () => { if (session) setMine((await api<{ predictions: Saved[] }>(`/api/matches/${matchId}/predictions`)).predictions); else setMine([]); }, [session, matchId]);
-  useEffect(() => { load().catch(() => {}); }, [load, view.settled, view.votes, state.innings, state.cycle, waiting.length]);
+  useEffect(() => { load().catch(() => {}); }, [load, view.settled, view.votes, key, waiting.length]);
   useEffect(() => setError(''), [key]);
 
   const title = `Runs in over ${over.over}${over.cycle !== state.cycle ? ' of the next match' : over.innings !== state.innings ? ' of the chase' : ''}?`;

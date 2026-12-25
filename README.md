@@ -95,6 +95,7 @@ flowchart LR
 - **No missed ball.** A ball is saved before it is sent. When a fan returns, sending what they missed and joining the live list happen in one uninterrupted step.
 - **Fair predictions.** Bowling a ball and saving a prediction lock the same database row, so a guess is either before the over or refused.
 - **The AI never slows the match.** The ball goes first. Better words follow, or don't.
+- **No WebSocket? Still live.** Some networks block live connections. Then the browser fetches new balls every 2 seconds.
 - **Two servers, no boss.** Either can bowl the next ball. We stopped one in the middle of a match and the other carried on.
 
 Built with Next.js, React, TypeScript, Fastify, plain WebSockets, Postgres and Redis. The diagrams, data model and trade-offs are in [ARCHITECTURE.md](ARCHITECTURE.md).
@@ -120,7 +121,7 @@ Built with Next.js, React, TypeScript, Fastify, plain WebSockets, Postgres and R
 
 ## What went wrong
 
-The full list of 38 is in [DECISIONS.md](DECISIONS.md). My favourites:
+The full list of 41 is in [DECISIONS.md](DECISIONS.md). My favourites:
 
 - **A player called Will.** "Who will win?" was refused, because the app thought we were asking about him.
 - **An overconfident forecast.** When it said 90%, teams won 71% of the time. It was fitted again on 5,000 simulated matches and is now tested against different ones.
@@ -185,7 +186,7 @@ It works without an AI key: every ball gets a built-in line, and Ask answers fro
 
 Measured on one development machine, so without internet delay: 1,000 fans with 200 cut off, 5,000 deliveries, none missed or repeated, slowest 25 ms.
 
-On a simulated slow phone and connection, the score appears in about 2.7 seconds and the page doesn't jump while loading (layout shift under 0.02).
+On a simulated slow phone and connection, the score appears in about 0.8 seconds, with the first paint. Lighthouse on a phone gives 90 to 97 for speed over several local runs, and 100 for accessibility, best practices and SEO.
 
 <details><summary><b>How three real AI models did</b></summary>
 
@@ -228,6 +229,10 @@ The contract from the brief, plus a few extras. Errors look like `{ "error": "..
 | `POST /api/report` | Browsers report crashes and catch-ups. Only an admin can read the text, at `GET /api/crashes` |
 | `POST /api/matches/:id/ask` | `{answer, answered, evidence, source}` |
 | `POST /api/matches/:id/simulate` | Admin only. `{outcome, count}`, for example `{"outcome":"6"}` |
+| `POST /api/matches/:id/chat/:message/report` | Reports a message. Hidden for everyone after three fans, or one admin (not the shared test admin) |
+| `GET /api/matches/:id/votes` | How fans called the over being bowled |
+| `GET /api/proof` | The live totals on the Proof page |
+| `GET /api/push/key`, `POST /api/matches/:id/push`, `POST /api/push/remove` | Wicket alerts, on and off |
 | `GET /api/matches/:id/verify` | Rebuilds the score from stored balls and compares |
 
 Choices where the brief was open: "3 for the next one" means the bucket beside the right one. Wides, no-balls and byes count towards the over. A chase won mid-over is scored on the runs made. Overs never bowled are cancelled, not marked wrong.

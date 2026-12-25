@@ -158,7 +158,7 @@ export function MatchCentre({ matchId, early }: { matchId: string; early: MatchS
         </div>
       </header>
       {/* On a phone the next prediction sits right under the score, so both show without scrolling. */}
-      {tab === 'Live' && !wide && <div className="wrap px-3.5 pt-2.5 min-[900px]:hidden">{state ? <Predict compact matchId={matchId} state={state} view={view} delayed={delay > 0} glow={glow} onLogin={() => setLogin(true)} /> : <div className="bone h-[152px]" />}</div>}
+      {tab === 'Live' && !wide && <div className={`wrap px-3.5 pt-2.5 min-[900px]:hidden ${state ? '' : 'early'}`}>{state || early ? <Predict compact matchId={matchId} state={(state ?? early)!} view={view} delayed={delay > 0} glow={glow} onLogin={() => setLogin(true)} /> : <div className="bone h-[152px]" />}</div>}
       <div className="wrap" ref={extras}>
         <Tour canPlay={Boolean(playable)} canCut={status === 'live'} onPredict={toPredict} onPlay={() => setBatting(playable)} onCut={() => feed.unplug(10)} onTrick={() => { go('Ask'); setTrick(true); }} />
         <Ribbon view={view} />
@@ -171,7 +171,7 @@ export function MatchCentre({ matchId, early }: { matchId: string; early: MatchS
             {/* Phones show one view at a time; wide screens keep the pitch on top. */}
             <canvas ref={canvas} className={`h-[196px] w-full min-[900px]:block ${scene === 'pitch' ? 'block' : 'hidden'}`} role="img" aria-label="Sketch of the latest ball. The commentary describes every ball in words." />
             <div className="flex gap-2 px-3.5 pb-1 pt-3" role="group" aria-label="Choose a view">{SCENES.map(([v, label]) => <button key={v} className={`chip flex-1 justify-center !px-2 ${v === 'pitch' ? 'min-[900px]:hidden' : ''}`} aria-pressed={scene === v} onClick={() => setScene(v)}>{label}</button>)}</div>
-            <div className={scene === 'stadium' ? '' : 'hidden'}><Stadium roar={view.roar} state={state} balls={balls} missed={view.missed?.balls ?? 0} seats={view.seats} mySeat={mySeat} onStand={(s) => { setStand(s); setScene('seat'); }} /></div>
+            {scene === 'stadium' && <Stadium roar={view.roar} state={state} balls={balls} missed={view.missed?.balls ?? 0} seats={view.seats} mySeat={mySeat} onStand={(s) => { setStand(s); setScene('seat'); }} />}
             {scene === 'seat' && <MySeat matchId={matchId} state={state} view={view} mySeat={mySeat} stand={stand} setStand={setStand} userId={session?.user.id} onLogin={() => setLogin(true)} />}
             <div className="px-3.5 pt-3"><button className="btn w-full" disabled={!playable} onClick={() => setBatting(playable)}>Play this ball yourself</button></div>
             <Pulse state={state} last={last} /></> : <div className="bone m-3.5 h-[430px]" />}

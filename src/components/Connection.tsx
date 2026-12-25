@@ -11,7 +11,7 @@ export function Connection({ open, view, label, onClose }: { open: boolean; view
   const mine = balls.filter((b) => b.cycle === state?.cycle), gaps = balls.filter((b, i) => i > 0 && b.seq !== balls[i - 1].seq + 1).length;
   const live = view.status === 'live';
   const rows: [string, string][] = [
-    ['Connection', label], ['Last ball on this phone', balls.length ? `#${balls.at(-1)!.seq}` : 'None yet'],
+    ['Connection', live && view.slow ? `${label}, checked every 2 seconds` : label], ['Last ball on this phone', balls.length ? `#${balls.at(-1)!.seq}` : 'None yet'],
     ['This match', `${plural(mine.length, 'ball')} saved, ${gaps ? `${gaps} missing` : 'none missing'}`],
     ['Last catch-up', view.caughtUp ? `${plural(view.caughtUp.balls, 'ball')} in ${seconds(view.caughtUp.ms)}` : 'Not needed yet'],
   ];

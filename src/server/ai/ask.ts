@@ -20,7 +20,8 @@ export async function askMatch(question: string, m: MatchState, facts: Fact[], p
   if (UNKNOWABLE.test(question.toLowerCase())) { count('ask_refused'); return { answer: REFUSAL, answered: false, evidence: [], source: 'facts' }; }
   if (!preferAi && local.length) { count('ask_answered'); return fromFacts(); }
   try {
-    const r = await askJson<{ answerable?: boolean; factIds?: string[]; answer?: string }>(SYSTEM, `FACTS\n${facts.map((f) => `[${f.id}] ${f.text}`).join('\n')}\n\nQUESTION\n${question}`, 7000, 700);
+    // When our own rules already have an answer, a fan shouldn't wait long for nicer wording.
+    const r = await askJson<{ answerable?: boolean; factIds?: string[]; answer?: string }>(SYSTEM, `FACTS\n${facts.map((f) => `[${f.id}] ${f.text}`).join('\n')}\n\nQUESTION\n${question}`, local.length ? 3500 : 7000, 700);
     const used = facts.filter((f) => r.factIds?.includes(f.id));
     // An over-careful AI says "I don't know" to things the scorebook does know, so our own rules get a say first.
     if ((!r.answerable || !used.length || !r.answer) && local.length) { count('ask_answered'); return fromFacts(); }

@@ -66,6 +66,9 @@
 36. **The first page had no score in it.** A visitor on a slow phone, or a search engine, saw "Connecting" until our code had loaded. The server now puts the current score in the page itself. It stays hidden for a fan matching their TV, or it would spoil the match.
 37. **A visitor's first tap was thrown away.** Tapping a range before joining opened the login box and forgot the choice. The choice is now kept and saved as soon as they join, unless that over has begun.
 38. **The prediction card was below the fold.** On a phone it now sits right under the score.
+39. **Ask gave up too easily at the start of a match.** With the AI switched off on purpose, "What happened in the last over?" was refused during the first over, because that fact did not exist yet. It now says the first over isn't finished. A test asks 20 common questions after every ball of 24 matches. The same trial used an AI that never answers, and fans waited 7 seconds; when our own rules know the answer, they now wait 3.5 at most.
+40. **"0/0, no signal" while the match was running.** A PageSpeed screenshot showed it. Its test browser can't open a WebSocket, and neither can some office networks. New visitors started from an empty card and stayed there. Now the real score shows until the balls are in, and if a WebSocket won't open, balls are fetched every 2 seconds by ordinary requests. Two browser tests block the WebSocket on purpose.
+41. **The hidden stadium was slowing phones down.** Over 300 seats were drawn even when nobody was looking at them. They are now drawn when the Stadium view is opened. Fonts load earlier and API replies are compressed.
 
 **Ideas we turned down.** A 2x points bonus for a roaring stand would have broken the brief's 10, 3 and 0 scoring. A "captain's call" vote (spin or pace, pinch-hitter or anchor) would have needed made-up results, because our simulator has no such choices.
 

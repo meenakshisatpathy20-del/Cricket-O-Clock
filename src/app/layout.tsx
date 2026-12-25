@@ -3,6 +3,10 @@ import '@fontsource/plus-jakarta-sans/latin-500.css';
 import '@fontsource/plus-jakarta-sans/latin-700.css';
 import '@fontsource/plus-jakarta-sans/latin-800.css';
 import '@fontsource/kalam/latin-700.css';
+import medium from '@fontsource/plus-jakarta-sans/files/plus-jakarta-sans-latin-500-normal.woff2';
+import bold from '@fontsource/plus-jakarta-sans/files/plus-jakarta-sans-latin-700-normal.woff2';
+import extraBold from '@fontsource/plus-jakarta-sans/files/plus-jakarta-sans-latin-800-normal.woff2';
+import hand from '@fontsource/kalam/files/kalam-latin-700-normal.woff2';
 import './globals.css';
 import { Analytics } from '../components/Analytics.tsx';
 import { site } from '../lib/site.ts';
@@ -26,7 +30,8 @@ const theme = `try{if(localStorage.getItem('coc:theme')==='night')document.docum
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className="daylight" suppressHydrationWarning>
-      <head><script dangerouslySetInnerHTML={{ __html: theme }} /></head>
+      {/* Fetch the letters at once, so text doesn't change shape after it appears. */}
+      <head>{[medium, bold, extraBold, hand].map((f) => typeof f === 'string' ? f : f.src).map((f) => <link key={f} rel="preload" as="font" type="font/woff2" crossOrigin="anonymous" href={f} />)}<script dangerouslySetInnerHTML={{ __html: theme }} /></head>
       <body>{children}<Analytics /></body>
     </html>
   );

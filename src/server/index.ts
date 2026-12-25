@@ -1,4 +1,6 @@
 // Starts everything on one port: the API, the WebSocket and the web pages.
+import { promisify } from 'node:util';
+import { gzip } from 'node:zlib';
 import Fastify from 'fastify';
 import { addApi } from './api.ts';
 import { startAuth } from './auth.ts';
@@ -15,8 +17,13 @@ import { saveCounters } from './ai/counters.ts';
 import { setWatched, startCommentary } from './ai/commentary.ts';
 
 const app = Fastify({ bodyLimit: 16_384 });
-app.addHook('onSend', async (_req, reply) => {
+// Long JSON replies are sent squeezed. The web pages are already compressed by Next.js.
+const squeeze = promisify(gzip);
+app.addHook('onSend', async (req, reply, body) => {
   reply.header('x-content-type-options', 'nosniff').header('referrer-policy', 'strict-origin-when-cross-origin').header('x-frame-options', 'DENY');
+  if (typeof body !== 'string' || body.length < 1400 || !/\bgzip\b/.test(String(req.headers['accept-encoding']))) return body;
+  reply.header('content-encoding', 'gzip').header('vary', 'accept-encoding').removeHeader('content-length');
+  return squeeze(body);
 });
 addApi(app);
 app.all('/api/*', async (_req, reply) => reply.code(404).send({ error: 'No such address' }));
